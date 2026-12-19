@@ -40,3 +40,10 @@ def load_snapshot(entry: FixtureEntry, directory: Path = FIXTURE_DIR) -> Snapsho
     if hashlib.sha256(body).hexdigest() != entry.sha256:
         raise ValueError(f"fixture {entry.file} does not match its pinned sha256")
     return Snapshot(source=entry.source, retrieved_at=entry.retrieved_at, body=body)
+
+
+def fixture_entry(source: SourceName, directory: Path = FIXTURE_DIR) -> FixtureEntry:
+    for entry in load_manifest(directory).fixtures:
+        if entry.source == source:
+            return entry
+    raise LookupError(f"no fixture for {source}")
