@@ -64,7 +64,7 @@ ThreatLens is a work in progress.
 | Reading and validating URLhaus and ThreatFox data | Done |
 | Standardising links, domains, IP addresses and file hashes | Done |
 | Duplicate removal with a full source trail | Done |
-| Scheduled collection and storage in the cloud (AWS) | Written and tested locally, not deployed yet |
+| Scheduled collection and storage in the cloud (AWS) | Deployed in Sydney, running on sample data |
 | AI-drafted findings with automatic citation checks | Planned |
 | Review web app and export | Planned |
 | Measured accuracy and cost | Planned |
@@ -205,8 +205,9 @@ not allow republishing. Using the live feeds requires a free abuse.ch Auth-Key.
 **In use:** Python 3.12, Pydantic (data validation), idna (international domain names), pytest,
 Ruff, uv.
 
-**Written, not deployed yet:** AWS EventBridge Scheduler, Lambda, SQS, S3 and DynamoDB, managed with
-Terraform; GitHub Actions deploying through OIDC (no stored AWS keys).
+**Deployed (sample data only):** AWS EventBridge Scheduler, Lambda, SQS, S3 and DynamoDB, managed
+with Terraform. GitHub Actions runs the checks on every change; its OIDC deploy (no stored AWS keys)
+is written but has not been run yet.
 
 **Planned:**
 - Claude on Amazon Bedrock, and an optional local model through Ollama for development
@@ -215,14 +216,14 @@ Terraform; GitHub Actions deploying through OIDC (no stored AWS keys).
 
 ## Cloud resources and costs
 
-The AWS setup is written in Terraform (`infra/terraform/`) and checked with `terraform plan`, but it
-**has not been deployed yet**. Nothing below is measured: the prices are AWS list prices.
+The AWS setup is written in Terraform (`infra/terraform/`) and was deployed on 2026-12-20. It runs
+on sample data only. The prices below are AWS list prices, not measured costs.
 
 Everything is created in `ap-southeast-2` (Sydney):
 
 | Terraform stack | What it creates |
 |---|---|
-| `infra/terraform/bootstrap` (once, from your machine) | S3 bucket for Terraform state, GitHub sign-in (OIDC) provider, deploy role for GitHub Actions, permissions boundary for app roles, monthly AWS Budget alert (default USD 5) |
+| `infra/terraform/bootstrap` (once, from your machine) | S3 bucket for Terraform state, GitHub sign-in (OIDC) provider, deploy role for GitHub Actions, permissions boundary for app roles, monthly AWS Budget for the whole account (see below) |
 | `infra/terraform` (the app) | 2 Lambda functions, S3 bucket for raw snapshots, SQS queue and dead-letter queue, DynamoDB table (on-demand), 2 daily schedules (one per feed), 3 IAM roles, 2 log groups (kept 14 days) |
 
 List prices (AWS Price List API, Sydney, queried 2026-12-20):
@@ -240,9 +241,22 @@ List prices (AWS Price List API, Sydney, queried 2026-12-20):
 
 With sample data, each daily run handles two small files, so usage is tiny. One cost runs even when
 nothing happens: Lambda keeps polling the queue, and AWS bills those polls as SQS requests
-([AWS docs](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html)). Real costs will
-be recorded in [docs/evaluation.md](docs/evaluation.md) after deployment. Free-tier allowances, if
-your account has any, are not counted here.
+([AWS docs](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html)). Measured costs
+will be added to [docs/evaluation.md](docs/evaluation.md) once AWS billing shows them. Free-tier
+allowances, if your account has any, are not counted here.
+
+### Spending safeguards
+
+- **An AWS Budget on the whole account,** not just ThreatLens: a USD 20 monthly limit, with emails
+  at USD 5, 10 and 20 of actual spend and when the month's forecast passes 20. Change the levels
+  with `alert_thresholds_usd` and `monthly_budget_usd` in the bootstrap stack. A budget sends email;
+  it does not stop anything, and AWS updates budget data only up to three times a day
+  ([AWS docs](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)).
+- **Nothing grows on its own.** Two scheduled runs a day, at most two copies of the processing
+  function at once, time limits of 30 and 120 seconds, no public URL or API, and a failed message
+  stops after three tries.
+- **No stored AWS keys.** GitHub Actions signs in through OIDC, and its role can manage only
+  `threatlens-*` resources.
 
 ### Deploy
 

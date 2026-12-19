@@ -30,15 +30,15 @@ deployed yet. This page will be extended when the agent and review app are added
 | Feed text echoed into logs or reasons | Reasons are fixed codes. Function logs carry counts, codes and error types only, and a test checks for fixture text | adapters, normaliser, `pipeline/handler.py` | Done |
 | A queue message pointing at another bucket or object, or a swapped snapshot | The message names only a key matching the raw layout; the bucket comes from config; SHA-256 is checked before parsing; 16 MiB cap | `ingestion/snapshots.py`, `pipeline/handler.py` | Done |
 | Retries, redelivery or out-of-order snapshots corrupting provenance | Stable IDs and conditional upserts for first and last seen | `pipeline/deduplicate/` | Done |
-| A poison message retried forever | Per-message failure reporting; dead-letter queue after 3 receives | `pipeline/handler.py`, Terraform | Written, not deployed |
-| Over-privileged function or CI role | One role per function, scoped to its own resources; a permissions boundary on every app role; the CI role can only create roles that carry it | `infra/terraform/` | Written, not deployed |
-| Stored data exposed | S3 public access blocked, TLS-only bucket policies, encryption at rest for S3, SQS and DynamoDB | `infra/terraform/` | Written, not deployed |
+| A poison message retried forever | Per-message failure reporting; dead-letter queue after 3 receives | `pipeline/handler.py`, Terraform | Deployed; not yet triggered in AWS |
+| Over-privileged function or CI role | One role per function, scoped to its own resources; a permissions boundary on every app role; the CI role can only create roles that carry it | `infra/terraform/` | Deployed; CI role not yet used |
+| Stored data exposed | S3 public access blocked, TLS-only bucket policies, encryption at rest for S3, SQS and DynamoDB | `infra/terraform/` | Deployed |
 | Fixture or licence drift (real data committed) | Synthetic fixtures. A test enforces reserved names and addresses, and SHA-256 pins detect edits | `datasets/fixtures/`, `tests/test_fixtures.py` | Done |
 | Prompt injection from feed text steering the agent | Data kept apart from instructions; tool allowlist enforced in code | agent | Planned |
 | Hallucinated or unsupported citations | Every `evidence_id` must resolve to the current retrieval set; sampled human check | validator, eval | Planned |
 | Live indicators rendered as clickable links | Inert rendering in every output | API, UI, export | Planned |
-| Runaway cost | AWS Budget alert (80% actual, 100% forecast); queue concurrency capped at 2 | `infra/terraform/` | Written, not deployed |
+| Runaway cost | Account-wide AWS Budget emails at USD 5, 10 and 20 actual and a forecast over 20 (alerts, not a stop); 2 runs a day; queue concurrency capped at 2; no public endpoints | `infra/terraform/` | Deployed |
 | Runaway LLM cost | Token and call budget per run | agent | Planned |
 | Auto-publication or auto-blocking | Human approval required; no blocking action exists | review flow | Planned |
-| Leaked AWS credentials | No secrets in the repo. CI uses short-lived OIDC sessions, trusted only for this repository's `aws` environment. The budget email lives in git-ignored tfvars | `.github/workflows/`, bootstrap | Written, not deployed |
+| Leaked AWS credentials | No secrets in the repo. CI uses short-lived OIDC sessions, trusted only for this repository's `aws` environment. The budget email lives in git-ignored tfvars | `.github/workflows/`, bootstrap | Deployed; CI deploy not yet run |
 | Leaked abuse.ch Auth-Key | Kept in Secrets Manager, never in code or logs | infra | Planned |

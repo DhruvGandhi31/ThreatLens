@@ -148,6 +148,11 @@ Choices made while building the AWS pipeline:
 - **One package for both functions.** It targets Arm (Graviton), and `infra/build_lambda.py` builds it
   reproducibly. Runtime dependencies come from `uv.lock` with hash checking. boto3 comes from the
   Lambda runtime.
+- **Account-wide budget.** USD 20 a month, with emails at USD 5, 10 and 20 of actual spend and when
+  the forecast passes 20. It has no filter, so it also reports spending outside ThreatLens.
+- **Schedule input is a plain JSON string.** Terraform's `jsonencode` escapes `<` and `>`, and
+  Scheduler replaces `<aws.scheduler.scheduled-time>` only when it appears literally. The first
+  deploy hit this; a test now checks the string.
 - **Daily schedule; batch size 1; queue concurrency capped at 2** (the minimum). Fixture snapshots
   are small, so these favour low cost and simple failure handling over throughput.
 - **Fixture mode only.** `SOURCE_MODE` accepts only `fixtures`. The ingest function has no network

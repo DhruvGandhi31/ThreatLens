@@ -1,8 +1,8 @@
 # Runbook
 
 Local checks need only uv. The AWS steps need Terraform 1.10 or later, the AWS CLI, and credentials
-for the target account. The AWS steps below have not been run yet: the stacks are checked with
-`terraform plan` only.
+for the target account. The AWS steps below were first run on 2026-12-20 from a Windows machine. The
+GitHub Actions deploy has not been run yet.
 
 ## Local checks
 
@@ -84,7 +84,14 @@ aws dynamodb scan --region ap-southeast-2 --table-name threatlens-evidence --sel
 ```
 
 The normalise log line reports counts only (`evidence_new`, `evidence_repeated`, `rejected`). It
-never contains feed text.
+never contains feed text. A second ingest of the same feed should report `evidence_new: 0`; the
+expected counts are in [evaluation.md](evaluation.md).
+
+- In Git Bash on Windows, run `export MSYS_NO_PATHCONV=1` first. Otherwise Git Bash rewrites
+  `/aws/lambda/...` into a Windows path and the log commands fail.
+- The schedules ran once as soon as they were created on the first deploy, so expect scheduled
+  ingest runs in the logs next to yours. A run that fails is retried twice by Lambda, then dropped;
+  look for `ERROR` lines in `/aws/lambda/threatlens-ingest`.
 
 ## Failed snapshots and the dead-letter queue
 

@@ -7,7 +7,8 @@ are labelled synthetic.
 
 - **Run:** 2026-12-20, `uv run pytest` (equivalently `python -m uv run pytest`), Python 3.12.16,
   pytest 9.2.0, Windows 11.
-- **Result:** 162 passed, 0 failed (synthetic inputs).
+- **Result:** 163 passed, 0 failed (synthetic inputs). The same suite, with lint and
+  `terraform validate`, passed in GitHub Actions on the merge to `main`.
 
 | File | Tests | Covers |
 |---|---|---|
@@ -17,14 +18,13 @@ are labelled synthetic.
 | `tests/test_normalise_hash.py` | 15 | MD5/SHA-1/SHA-256 forms and rejections |
 | `tests/test_adapters.py` | 25 | Both adapters against fixtures, envelopes, malformed entries |
 | `tests/test_fixtures.py` | 3 | Fixtures are synthetic, use reserved space, and are tamper-evident |
-| `tests/test_ingest.py` | 13 | Snapshot keys, message validation, ingest to S3 and queue, retries, fixture-only mode |
+| `tests/test_ingest.py` | 14 | Snapshot keys, message validation, ingest to S3 and queue, retries, fixture-only mode, the schedule's input |
 | `tests/test_deduplicate.py` | 9 | Stable IDs, first and last seen under repeats and out-of-order snapshots, multi-source indicators |
 | `tests/test_pipeline.py` | 5 | End to end on fixtures, redelivery, per-message failure, no feed text in logs |
 
 Every test runs with network access blocked (`tests/conftest.py`). AWS calls go to in-memory
 stand-ins (`tests/fakes.py`). They reject any request shape the code does not use, but they are not
-DynamoDB itself, so the conditional writes still need checking against the real table after
-deployment.
+DynamoDB itself. The smoke test below checked the conditional writes against the real table.
 
 ## Pipeline on the sample feeds (synthetic)
 
@@ -34,12 +34,35 @@ deployment.
   feeds), and 5 entries were rejected with reason codes. Processing the same snapshots again, and a
   next-day snapshot, added 0 new evidence. First seen stayed on day 1, and last seen moved to day 2.
 
-## AWS deployment
+## AWS deployment (synthetic data)
 
-Not deployed yet, so there are no cloud figures. `terraform plan` on 2026-12-20 (Terraform 1.16.5,
-AWS provider 6.75.0) showed 10 resources to add for bootstrap and 20 for the app stack, with no
-errors. The app stack was planned from a scratch copy with a local backend, because its state
-bucket does not exist until bootstrap is applied.
+- **Deployed:** 2026-12-20 from the owner's machine, Terraform 1.16.5, AWS provider 6.75.0,
+  `ap-southeast-2`. Bootstrap added 10 resources and the app stack 20. Two later applies changed
+  the budget alerts (1 changed) and fixed the schedule input (2 changed).
+- **Smoke test:** 2026-12-20, 06:33–06:37 Sydney time (2026-12-19 19:33–19:37 UTC). The ingest
+  function was invoked by hand twice for each feed
+  (`aws lambda invoke --function-name threatlens-ingest --payload '{"source":"urlhaus"}'`), then
+  the normalise log lines were read and the table counted
+  (`aws dynamodb scan --table-name threatlens-evidence --select COUNT`).
+
+| Run | Feed | Entries | New evidence | Repeated | Rejected |
+|---|---|---|---|---|---|
+| 1 | URLhaus | 8 | 6 | 0 | 2 |
+| 1 | ThreatFox | 11 | 8 | 0 | 3 |
+| 2 | URLhaus | 8 | 0 | 6 | 2 |
+| 2 | ThreatFox | 11 | 0 | 8 | 3 |
+
+- The table held 27 items after both runs (13 indicators and 14 pieces of evidence), the same as the
+  local run. Every piece of evidence kept its run 1 first-seen time, and its last-seen time moved
+  to run 2. Both queues were empty afterwards, including the dead-letter queue.
+- Lambda `REPORT` lines, cold starts, one run each (not a latency benchmark): normalise took
+  2,309.55 ms and 1,833.99 ms, with a peak of 129 MB of its 256 MB. Ingest took 1,427.53 ms.
+- **Found and fixed:** the schedules ran as soon as they were created, and both runs failed (6
+  failures including Lambda's two automatic retries each; nothing was written). Terraform's
+  `jsonencode` had written `<aws.scheduler.scheduled-time>` as `\u003c...\u003e`, so Scheduler
+  passed the placeholder text instead of the time. The input is now a plain string, AWS stores it
+  unescaped (checked with `aws scheduler get-schedule`), and
+  `test_the_schedule_input_keeps_the_scheduler_placeholder_literal` guards it.
 
 ## Not yet run
 
@@ -49,4 +72,7 @@ These depend on parts that are not built yet, so there are no figures for them:
 - Evidence resolution and the human-checked claim sample
 - Security fixtures (unauthorised tool calls, disclosures)
 - Cost per finding and p50/p95 latency
-- Measured AWS cost of the pipeline, including idle queue polling
+- Measured AWS cost of the pipeline, including idle queue polling (waiting for billing data)
+- A scheduled run after the schedule fix (the first one is due about a day after the schedules were
+  created)
+- The GitHub Actions deploy workflow, and the dead-letter queue receiving a real failure in AWS

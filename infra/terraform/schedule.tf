@@ -50,7 +50,7 @@ resource "aws_scheduler_schedule" "ingest" {
   target {
     arn      = aws_lambda_function.ingest.arn
     role_arn = aws_iam_role.scheduler.arn
-    # A plain string, not jsonencode: jsonencode writes < and > as < and >, and Scheduler
+    # A plain string, not jsonencode: jsonencode writes < and > as \u003c and \u003e, and Scheduler
     # only substitutes the literal placeholder, so the function would receive the placeholder text.
     input = "{\"source\": \"${each.key}\", \"scheduled_time\": \"<aws.scheduler.scheduled-time>\"}"
 
