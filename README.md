@@ -63,8 +63,8 @@ ThreatLens is a work in progress.
 |---|---|
 | Reading and validating URLhaus and ThreatFox data | Done |
 | Standardising links, domains, IP addresses and file hashes | Done |
-| Scheduled collection and storage in the cloud (AWS) | Planned |
-| Duplicate removal with a full source trail | Planned |
+| Duplicate removal with a full source trail | Done |
+| Scheduled collection and storage in the cloud (AWS) | Written and tested locally, not deployed yet |
 | AI-drafted findings with automatic citation checks | Planned |
 | Review web app and export | Planned |
 | Measured accuracy and cost | Planned |
@@ -148,6 +148,16 @@ threatfox 8 records, 3 rejected
 The rejected entries are planted on purpose: a missing link, an unreadable date, an impossible
 confidence score and an unsupported type.
 
+Run the whole pipeline (collect, store, queue, standardise, remove duplicates) on the sample feeds,
+with in-memory stand-ins for the AWS services:
+
+```sh
+uv run pytest tests/test_pipeline.py -v
+```
+
+The 19 sample entries become 14 pieces of evidence about 13 indicators, because one link appears in
+both feeds. Running the same input again adds nothing new.
+
 ### Code quality checks
 
 ```sh
@@ -164,9 +174,17 @@ out to anything it reads.
 ThreatLens/
 ├── ingestion/
 │   ├── adapters/        Readers for each feed (URLhaus, ThreatFox) behind one shared interface
-│   └── fixtures.py      Loads the sample feed files and checks they have not been altered
+│   ├── fixtures.py      Loads the sample feed files and checks they have not been altered
+│   ├── snapshots.py     Where raw snapshots are stored and the message that announces each one
+│   └── handler.py       Collect function: stores a snapshot and queues it
 ├── pipeline/
-│   └── normalise/       Standardises URLs, domains, IP addresses and file hashes
+│   ├── normalise/       Standardises URLs, domains, IP addresses and file hashes
+│   ├── deduplicate/     Stable IDs and the evidence store with its source trail
+│   └── handler.py       Standardise function: turns a queued snapshot into stored evidence
+├── infra/
+│   ├── build_lambda.py  Builds the deployment package for both functions
+│   └── terraform/       All AWS resources (bootstrap/ is the one-time account setup)
+├── .github/workflows/   Checks on every change; manual deploy to AWS
 ├── datasets/fixtures/   Sample feed files (synthetic, see below)
 ├── tests/               Automated tests
 └── docs/                Architecture, threat model, evaluation results, runbook
@@ -187,16 +205,77 @@ not allow republishing. Using the live feeds requires a free abuse.ch Auth-Key.
 **In use:** Python 3.12, Pydantic (data validation), idna (international domain names), pytest,
 Ruff, uv.
 
+**Written, not deployed yet:** AWS EventBridge Scheduler, Lambda, SQS, S3 and DynamoDB, managed with
+Terraform; GitHub Actions deploying through OIDC (no stored AWS keys).
+
 **Planned:**
-- AWS: EventBridge Scheduler, Lambda, SQS, S3, DynamoDB, managed with Terraform
 - Claude on Amazon Bedrock, and an optional local model through Ollama for development
 - LangGraph for the drafting workflow
 - FastAPI and React with TypeScript for the review app
 
 ## Cloud resources and costs
 
-ThreatLens does not create any cloud resources yet, so running it costs nothing and there is
-nothing to remove. Setup and teardown steps will be added here when cloud components are added.
+The AWS setup is written in Terraform (`infra/terraform/`) and checked with `terraform plan`, but it
+**has not been deployed yet**. Nothing below is measured: the prices are AWS list prices.
+
+Everything is created in `ap-southeast-2` (Sydney):
+
+| Terraform stack | What it creates |
+|---|---|
+| `infra/terraform/bootstrap` (once, from your machine) | S3 bucket for Terraform state, GitHub sign-in (OIDC) provider, deploy role for GitHub Actions, permissions boundary for app roles, monthly AWS Budget alert (default USD 5) |
+| `infra/terraform` (the app) | 2 Lambda functions, S3 bucket for raw snapshots, SQS queue and dead-letter queue, DynamoDB table (on-demand), 2 daily schedules (one per feed), 3 IAM roles, 2 log groups (kept 14 days) |
+
+List prices (AWS Price List API, Sydney, queried 2026-12-20):
+
+| Item | Price (USD) |
+|---|---|
+| Lambda requests (Arm) | 0.20 per million |
+| Lambda compute (Arm) | 0.0000133334 per GB-second (first tier) |
+| SQS standard requests | 0.40 per million (first tier) |
+| DynamoDB on-demand writes | 0.71 per million write request units |
+| S3 requests | 0.0055 per 1,000 PUTs; 0.0044 per 10,000 GETs |
+| S3 storage | 0.025 per GB-month |
+| EventBridge Scheduler | 1.20 per million invocations |
+| CloudWatch Logs | 0.67 per GB ingested; 0.033 per GB-month stored |
+
+With sample data, each daily run handles two small files, so usage is tiny. One cost runs even when
+nothing happens: Lambda keeps polling the queue, and AWS bills those polls as SQS requests
+([AWS docs](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html)). Real costs will
+be recorded in [docs/evaluation.md](docs/evaluation.md) after deployment. Free-tier allowances, if
+your account has any, are not counted here.
+
+### Deploy
+
+The full steps, including GitHub Actions setup, are in the [runbook](docs/runbook.md). In short:
+
+```sh
+uv run python infra/build_lambda.py                      # build the package for both functions
+terraform -chdir=infra/terraform/bootstrap init          # one-time account setup
+terraform -chdir=infra/terraform/bootstrap apply         # needs terraform.tfvars with budget_email
+terraform -chdir=infra/terraform init -backend-config=backend.hcl
+terraform -chdir=infra/terraform apply
+```
+
+### Teardown
+
+This removes everything ThreatLens created. Run the two commands in this order. The app stack's
+state lives in the bootstrap bucket, so destroying bootstrap first would lose track of the app's
+resources.
+
+```sh
+terraform -chdir=infra/terraform destroy             # functions, queues, table, schedules, logs, raw bucket and its snapshots
+terraform -chdir=infra/terraform/bootstrap destroy   # state bucket, OIDC provider, deploy role, boundary, budget
+```
+
+To check that nothing is left:
+
+```sh
+aws resourcegroupstaggingapi get-resources --region ap-southeast-2 --tag-filters Key=Project,Values=threatlens
+aws iam list-roles --query "Roles[?starts_with(RoleName, 'threatlens')].RoleName"
+```
+
+Both should return empty lists. If you set up GitHub Actions, you can also delete the `aws`
+environment and its variables in the repository settings.
 
 ## Documentation
 

@@ -1,0 +1,4 @@
+# Copy to backend.hcl (git-ignored), fill in from the bootstrap outputs, then:
+#   terraform -chdir=infra/terraform init -backend-config=backend.hcl
+bucket = "threatlens-tfstate-<account-id>"
+region = "ap-southeast-2"

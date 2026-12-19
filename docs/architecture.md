@@ -8,18 +8,28 @@ schema + evidence validator -> review queue -> approved export. Terraform for al
 
 ## What is built so far
 
-```
-Snapshot(source, retrieved_at, body bytes)
-   |  adapter.parse()                      ingestion/adapters/
-   v
-ParseResult(records, rejections)
-   |  normalise(record.indicator_type, record.raw_value)   pipeline/normalise/
-   v
-NormalisedIndicator(type, value, host, port)
-```
+Everything up to the evidence index. The AWS part is written and planned with Terraform but not
+deployed yet. Nothing here touches a listed indicator.
 
-Duplicate removal, provenance storage and the AWS pipeline are not built yet. Nothing built so far
-touches the network.
+```
+EventBridge Scheduler (daily, one schedule per source, passes its scheduled time)
+   |
+   v
+ingest Lambda                      ingestion/handler.py
+   |  fixture bytes, unchanged -> S3  raw/<source>/<yyyy>/<mm>/<dd>/<source>-<run time>.json
+   |  SnapshotMessage(source, key, retrieved_at, sha256, synthetic) -> SQS
+   v
+SQS queue (3 receives, then dead-letter queue)
+   |
+   v
+normalise Lambda                   pipeline/handler.py
+   |  S3 bytes, SHA-256 checked against the message
+   |  adapter.parse()               ingestion/adapters/
+   |  normalise()                   pipeline/normalise/
+   |  build_evidence() + upsert     pipeline/deduplicate/
+   v
+DynamoDB evidence index (threatlens-evidence)
+```
 
 ### Adapter contract (`ingestion/adapters/base.py`)
 
@@ -62,6 +72,36 @@ Every type first gets the same preparation:
 The URL host is exposed as `host` so URL indicators can be correlated with domain and IP indicators
 once correlation is added.
 
+### Dedupe and provenance (`pipeline/deduplicate/`)
+
+- `indicator_id` = `ind_` + the first 24 hex characters of SHA-256 over the normalised type and
+  value. The same indicator gets the same ID from any source or snapshot.
+- `evidence_id` = `ev_` + the first 24 hex characters of SHA-256 over source, source record ID and
+  content hash. The same feed record read again in a later snapshot keeps its ID. If the record's
+  content changes, it becomes new evidence and the old version is kept.
+- Table layout (partition `pk`, sort `sk`):
+  - `pk=<indicator_id>, sk=META`: type, value, host, and the set of sources listing it.
+  - `pk=<indicator_id>, sk=EV#<evidence_id>`: the record's provenance (source, record ID, content
+    hash, raw value, observed time, context fields, synthetic flag), plus first and last retrieval
+    time and snapshot key.
+- Every write is an `UpdateItem` upsert. First and last retrieval are set under conditions
+  (`attribute_not_exists OR stored > new`, and `stored < new`). So redelivered messages, retried
+  runs and snapshots processed out of order give the same final state as one in-order pass.
+- Times are stored as fixed-width UTC text, so text order is time order.
+
+### AWS pipeline (`infra/terraform/`)
+
+- **Idempotent at every step.** The snapshot key is derived from the scheduled time, so a retried
+  run overwrites its own object. Queue redelivery is harmless because evidence writes are upserts.
+- **Messages name a key, never a bucket.** The key must match the raw layout pattern. The bucket
+  comes from configuration, and the stored bytes must match the SHA-256 in the message. Snapshots
+  over 16 MiB are refused.
+- **Failures are per message.** Batch size is 1, and the function reports partial batch failures.
+  After 3 receives, a message moves to the dead-letter queue, which keeps it for 14 days.
+- **Logs carry counts and fixed codes only.** A test checks that no fixture text reaches the logs.
+- **One role per function**, each limited to its own actions on its own resources. Every app role
+  also carries the `threatlens-app-boundary` permissions boundary from the bootstrap stack.
+
 ## Decisions
 
 Settled with the owner on 2026-12-20 (the spec's open decisions):
@@ -91,6 +131,29 @@ spec):
   retrieval time. The adapter parses the exact bytes, and drift is detected.
 - **`IndicatorType` lives in the adapter contract.** Adapters declare it and the pipeline consumes it.
 - **`idna` dependency** for IDNA 2008. The stdlib codec implements IDNA 2003, which folds `ß` to `ss`.
+
+Choices made while building the AWS pipeline:
+
+- **Region `ap-southeast-2`.** The AU Bedrock profile chosen for the agent can only be called from
+  Australian regions.
+- **Two Terraform stacks.** `bootstrap` (local state, applied once by the owner) holds what the
+  deploy itself depends on: the state bucket, the GitHub OIDC provider, the deploy role, the
+  permissions boundary and the budget alert. The app stack keeps its state in that bucket, with S3
+  native locking (no lock table).
+- **The CI role is fenced in.** It can manage only `threatlens-*` resources, and it can create or
+  change a role only if that role carries the boundary. Without that, a deploy role able to create
+  roles could grant itself more.
+- **Deploys are manual.** The `deploy` workflow runs only when started by hand on `main`, in the
+  `aws` environment that the role trusts. Merging alone never changes AWS.
+- **One package for both functions.** It targets Arm (Graviton), and `infra/build_lambda.py` builds it
+  reproducibly. Runtime dependencies come from `uv.lock` with hash checking. boto3 comes from the
+  Lambda runtime.
+- **Daily schedule; batch size 1; queue concurrency capped at 2** (the minimum). Fixture snapshots
+  are small, so these favour low cost and simple failure handling over throughput.
+- **Fixture mode only.** `SOURCE_MODE` accepts only `fixtures`. The ingest function has no network
+  code path to a feed.
+- **No snapshot expiry.** Raw snapshots back the provenance trail and are a few KB each. Revisit when
+  live ingestion is on.
 
 ## To verify before live ingestion
 

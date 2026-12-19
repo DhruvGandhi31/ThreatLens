@@ -1,7 +1,8 @@
 # Runbook
 
-Everything built so far runs locally. Operational steps for AWS will be added with the cloud
-components.
+Local checks need only uv. The AWS steps need Terraform 1.10 or later, the AWS CLI, and credentials
+for the target account. The AWS steps below have not been run yet: the stacks are checked with
+`terraform plan` only.
 
 ## Local checks
 
@@ -26,8 +27,90 @@ uv run python -c "from ingestion.adapters import ADAPTERS; from ingestion.fixtur
    loading fail.
 3. Run the tests. `tests/test_fixtures.py` fails if any indicator falls outside reserved space.
 
+## Deploy to AWS
+
+1. **Build the package** for both functions (Linux Arm, Python 3.12). It is written to
+   `build/lambda.zip`, and the same inputs always give the same bytes.
+
+   ```sh
+   uv run python infra/build_lambda.py
+   ```
+
+2. **Bootstrap, once per account.** This uses local state, which stays in
+   `infra/terraform/bootstrap/terraform.tfstate` on your machine. Keep that file until teardown.
+
+   ```sh
+   cp infra/terraform/bootstrap/terraform.tfvars.example infra/terraform/bootstrap/terraform.tfvars
+   # edit terraform.tfvars: budget_email (git-ignored)
+   terraform -chdir=infra/terraform/bootstrap init
+   terraform -chdir=infra/terraform/bootstrap plan
+   terraform -chdir=infra/terraform/bootstrap apply
+   terraform -chdir=infra/terraform/bootstrap output
+   ```
+
+3. **App stack.** Copy `infra/terraform/backend.hcl.example` to `backend.hcl` and fill in the
+   bucket from the bootstrap output. Then:
+
+   ```sh
+   terraform -chdir=infra/terraform init -backend-config=backend.hcl
+   terraform -chdir=infra/terraform plan
+   terraform -chdir=infra/terraform apply
+   ```
+
+## Deploy from GitHub Actions (optional)
+
+`ci` runs tests, lint and `terraform validate` on every pull request and push to `main`, with no AWS
+access. `deploy` runs only when started by hand (Actions, then deploy, then Run workflow) on
+`main`.
+
+One-time setup in the GitHub repository settings:
+
+1. Create an environment named `aws`. The deploy role trusts only jobs in this environment. Adding
+   yourself as a required reviewer gives a second confirmation before each deploy.
+2. Add these environment (or repository) variables from the bootstrap outputs: `AWS_REGION`,
+   `AWS_DEPLOY_ROLE_ARN` and `TF_STATE_BUCKET`. None of them is a secret, and no AWS keys are stored.
+
+The deploy role can manage only `threatlens-*` resources, and any role it creates must carry the
+`threatlens-app-boundary` permissions boundary.
+
+## Smoke test after a deploy
+
+Run one ingest by hand, then check what it produced:
+
+```sh
+aws lambda invoke --region ap-southeast-2 --function-name threatlens-ingest   --cli-binary-format raw-in-base64-out --payload '{"source":"urlhaus"}' out.json && cat out.json
+aws logs tail /aws/lambda/threatlens-normalise --region ap-southeast-2 --since 10m
+aws dynamodb scan --region ap-southeast-2 --table-name threatlens-evidence --select COUNT
+```
+
+The normalise log line reports counts only (`evidence_new`, `evidence_repeated`, `rejected`). It
+never contains feed text.
+
+## Failed snapshots and the dead-letter queue
+
+A snapshot that fails three times moves to `threatlens-snapshots-dlq` and stays there for 14 days.
+Each failure is logged as `snapshot_failed` with an error type and a fixed reason code, such as
+`sha256_mismatch` or `too_large`.
+
+```sh
+aws logs filter-log-events --region ap-southeast-2 --log-group-name /aws/lambda/threatlens-normalise   --filter-pattern snapshot_failed
+aws sqs get-queue-attributes --region ap-southeast-2 --attribute-names ApproximateNumberOfMessages   --queue-url "$(terraform -chdir=infra/terraform output -raw dead_letter_queue_url)"
+```
+
+After fixing the cause, move the messages back to the main queue. Reprocessing is safe: evidence
+writes are idempotent.
+
+```sh
+aws sqs start-message-move-task --region ap-southeast-2   --source-arn arn:aws:sqs:ap-southeast-2:<account-id>:threatlens-snapshots-dlq
+```
+
+## Teardown
+
+See "Teardown" in the README. Destroy the app stack first, then bootstrap.
+
 ## Enabling live ingestion (not yet)
 
 Live ingestion stays off until the owner confirms an abuse.ch Auth-Key and a not-for-profit use.
 Before switching it on, check the items under "To verify before live ingestion" in
-`docs/architecture.md`.
+`docs/architecture.md`. The ingest function accepts only `SOURCE_MODE=fixtures` today; any other
+value makes it fail at start-up.
