@@ -1,0 +1,3 @@
+# Fixtures are byte-frozen: their SHA-256 is pinned in datasets/fixtures/manifest.json.
+# Stop git from rewriting line endings on checkout.
+datasets/fixtures/*.json -text

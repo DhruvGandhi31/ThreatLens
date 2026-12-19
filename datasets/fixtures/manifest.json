@@ -1,0 +1,23 @@
+{
+  "notice": "Synthetic fixtures. They follow the documented abuse.ch response formats but contain no abuse.ch data. Every domain and IP uses reserved space (RFC 2606, RFC 6761, RFC 5737, RFC 3849); hashes are digests of labelled strings. See README.md in this folder.",
+  "fixtures": [
+    {
+      "file": "urlhaus_recent_urls.synthetic.json",
+      "source": "urlhaus",
+      "retrieved_at": "2026-12-20T00:00:00Z",
+      "synthetic": true,
+      "endpoint": "GET https://urlhaus-api.abuse.ch/v1/urls/recent/",
+      "format_reference": "https://urlhaus-api.abuse.ch/ (field list read 2026-12-20)",
+      "sha256": "725376ef70d3c07f7b6662253eb350024c9e01bb15334be31937db237b829c39"
+    },
+    {
+      "file": "threatfox_get_iocs.synthetic.json",
+      "source": "threatfox",
+      "retrieved_at": "2026-12-20T00:00:00Z",
+      "synthetic": true,
+      "endpoint": "POST https://threatfox-api.abuse.ch/api/v1/ {\"query\": \"get_iocs\"}",
+      "format_reference": "https://threatfox.abuse.ch/api/ (field list read 2026-12-20)",
+      "sha256": "662c41eec970e04f89f2c1b134df45dcbf03074b8884fcd2c27f4451484b0e33"
+    }
+  ]
+}
