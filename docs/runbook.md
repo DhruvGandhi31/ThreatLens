@@ -1,6 +1,7 @@
 # Runbook
 
-Milestone 1 is local only. Operational steps for AWS arrive with Milestone 2.
+Everything built so far runs locally. Operational steps for AWS will be added with the cloud
+components.
 
 ## Local checks
 

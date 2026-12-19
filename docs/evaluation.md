@@ -22,7 +22,7 @@ Every test runs with network access blocked (`tests/conftest.py`).
 
 ## Not yet run
 
-These are later milestones, so there are no figures yet:
+These depend on parts that are not built yet, so there are no figures for them:
 
 - Classification (macro-F1, per-class precision and recall against the baseline)
 - Evidence resolution and the human-checked claim sample

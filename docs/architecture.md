@@ -6,7 +6,7 @@ EventBridge Scheduler -> ingest Lambda -> S3 raw snapshot + SQS (with DLQ) -> no
 DynamoDB evidence index -> report job (batched per investigation window, stable job ID) -> agent ->
 schema + evidence validator -> review queue -> approved export. Terraform for all infrastructure.
 
-## Built so far (Milestone 1)
+## What is built so far
 
 ```
 Snapshot(source, retrieved_at, body bytes)
@@ -18,8 +18,8 @@ ParseResult(records, rejections)
 NormalisedIndicator(type, value, host, port)
 ```
 
-Dedupe, provenance storage and the AWS pipeline are Milestone 2. Nothing in Milestone 1 touches
-the network.
+Duplicate removal, provenance storage and the AWS pipeline are not built yet. Nothing built so far
+touches the network.
 
 ### Adapter contract (`ingestion/adapters/base.py`)
 
@@ -60,7 +60,7 @@ Every type first gets the same preparation:
 | Hash | Lower-case hex of the declared length (MD5 32, SHA-1 40, SHA-256 64) | Non-hex, wrong length for the declared type, digest of zero bytes |
 
 The URL host is exposed as `host` so URL indicators can be correlated with domain and IP indicators
-in Milestone 3.
+once correlation is added.
 
 ## Decisions
 
@@ -69,7 +69,7 @@ Settled with the owner on 2026-12-20 (the spec's open decisions):
 1. **LLM provider.** Amazon Bedrock, Claude Sonnet 5.5 via the AU geo inference profile
    (`au.anthropic.claude-sonnet-5-5`; routes only between Sydney and Melbourne), for the deployed
    pipeline and the recorded eval. Ollama on the developer machine for local development. Both sit
-   behind one thin provider interface (Milestone 3).
+   behind one thin provider interface (not built yet).
    - Why: no Claude model runs in-Region in ap-southeast-2; the AU profile keeps data in Australia.
    - Price (AWS Price List API, ap-southeast-2, published 2026-12-18): USD 2.20 per 1M input tokens
      and USD 11.00 per 1M output tokens.
@@ -78,10 +78,11 @@ Settled with the owner on 2026-12-20 (the spec's open decisions):
 2. **abuse.ch access.** Synthetic fixtures only for now. Live ingestion stays off until the owner
    confirms an Auth-Key and a not-for-profit use.
 3. **Agent graph.** LangGraph with a small explicit graph and fixed edges, with no autonomous loop
-   (Milestone 3).
+   (not built yet).
 4. **Tooling.** uv-managed Python 3.12 (matches the Lambda runtime); a separate git repo per project.
 
-Choices made during Milestone 1 (the simplest option consistent with the spec):
+Choices made while building ingestion and normalisation (the simplest option consistent with the
+spec):
 
 - **Synthetic fixtures** shaped like the documented responses, using only reserved names, addresses
   and labelled hashes. Reason: the abuse.ch terms give no redistribution licence for URLhaus or
