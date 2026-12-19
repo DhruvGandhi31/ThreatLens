@@ -1,0 +1,34 @@
+[project]
+name = "threatlens"
+version = "0.1.0"
+description = "Evidence-grounded threat intel pipeline (portfolio MVP)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "idna>=3.10",
+    "pydantic>=2.10",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.9",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = [".claude"]  # shared Claude Code hook, copied verbatim from ../shared
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ANN", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "ANN"]

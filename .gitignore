@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Secrets: only .env.example is committed
+.env
+.env.*
+!.env.example
+
+# Real third-party feed snapshots never go in git (abuse.ch terms); see datasets/fixtures/README.md
+datasets/snapshots/
+
+# Terraform state and plans
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
