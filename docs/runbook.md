@@ -27,6 +27,45 @@ uv run python -c "from ingestion.adapters import ADAPTERS; from ingestion.fixtur
    loading fail.
 3. Run the tests. `tests/test_fixtures.py` fails if any indicator falls outside reserved space.
 
+## Draft findings (report job)
+
+The report job drafts one finding per indicator group for one UTC day and writes them to
+`review_queue/<job_id>/`, one JSON file each. It prints a run summary. Settings are listed in
+`.env.example`.
+
+```sh
+uv run python -m agent.run --day 2026-12-20                                    # sample data, template only, free
+uv run python -m agent.run --day 2026-12-19 --evidence dynamodb                # deployed table, read-only
+uv run python -m agent.run --day 2026-12-20 --provider ollama                  # local model
+uv run python -m agent.run --day 2026-12-20 --provider bedrock --max-calls 3   # Claude on Bedrock, paid
+```
+
+- **Reruns.** A rerun of the same day skips groups that already have a queued finding, so it never
+  repeats a model call. To compare providers on the same day, give each run its own
+  `--queue-dir`.
+- **Reading the summary.** `drafted_by_model` and `drafted_by_baseline` count findings.
+  `fallback_reasons` says why the template replaced a model draft:
+  - `budget_calls`, `budget_call_input`, `budget_run_tokens`: a budget limit stopped the call
+  - `api_status_<code>`, `api_unavailable`, `ollama_unavailable`: the provider failed
+  - `refusal_<category>`: the model declined
+  - `max_tokens`: the reply was cut off
+  - `no_tool_call`, `several_tool_calls`, `unauthorised_tool`: the reply did not call
+    `draft_finding` exactly once
+  - `schema`, `duplicate_evidence`, `unknown_evidence`: the draft failed validation
+
+  `unauthorised_tool_calls` counts calls to any other tool. `calls` lists tokens and latency for
+  each model call.
+- **Ollama.** Install Ollama, pull a model that supports tool calling (`ollama pull <model>`), and
+  set `THREATLENS_OLLAMA_MODEL` to its name.
+- **Bedrock.** Your AWS credentials need `bedrock:InvokeModel` on the AU inference profile
+  (`arn:aws:bedrock:ap-southeast-2:<account-id>:inference-profile/au.anthropic.claude-sonnet-5-5`)
+  and on `anthropic.claude-sonnet-5-5` in both `ap-southeast-2` and `ap-southeast-4`, where the
+  profile routes requests. If the summary shows `api_status_403`, check model access in the
+  Bedrock console and these permissions. Each run stays within the budget in the README; lower it
+  further with `--max-calls`.
+- **Tracing stays off.** LangGraph can send traces to LangSmith, an outside service, when
+  `LANGSMITH_TRACING` is set. Leave it unset: traces would contain feed data.
+
 ## Deploy to AWS
 
 1. **Build the package** for both functions (Linux Arm, Python 3.12). It is written to

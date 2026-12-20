@@ -45,7 +45,7 @@ def run(*args: str) -> str:
 
 def install_dependencies() -> Path:
     requirements = run(
-        "export", "--frozen", "--no-dev", "--no-emit-project", "--no-header",
+        "export", "--frozen", "--no-default-groups", "--no-emit-project", "--no-header",
         "--format", "requirements-txt",
     )  # fmt: skip
     digest = hashlib.sha256(f"{PLATFORM}|{PYTHON}|{requirements}".encode()).hexdigest()[:16]

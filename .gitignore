@@ -24,3 +24,6 @@ backend.hcl
 
 # Lambda package build output (infra/build_lambda.py)
 build/
+
+# Local review queue written by the report job (python -m agent.run)
+review_queue/

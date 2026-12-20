@@ -22,7 +22,8 @@ occasionally deliberately poisoned. ThreatLens is a pipeline that:
 2. **Validates and standardises** every entry, so the same thing is always written the same way.
 3. **Keeps a record of where every piece of data came from** and when.
 4. **Drafts a short finding** for each group of related entries, using an AI model, and checks
-   in code that every claim cites real evidence.
+   in code that every claim cites real evidence. If a draft fails a check, or the run's spending
+   limit is reached, a fixed template writes that finding instead.
 5. **Puts each finding in front of a person**, who approves or rejects it. Nothing is published or
    blocked automatically.
 
@@ -49,7 +50,7 @@ flowchart LR
     B --> C["Standardise"]
     C --> D["Remove duplicates,<br/>keep the source trail"]
     D --> E["Group related<br/>indicators"]
-    E --> F["AI drafts<br/>a finding"]
+    E --> F["AI or a fixed<br/>template drafts<br/>a finding"]
     F --> G["Code checks<br/>every citation"]
     G --> H["Human review"]
     H --> I["Export<br/>Markdown / JSON"]
@@ -65,7 +66,10 @@ ThreatLens is a work in progress.
 | Standardising links, domains, IP addresses and file hashes | Done |
 | Duplicate removal with a full source trail | Done |
 | Scheduled collection and storage in the cloud (AWS) | Deployed in Sydney, running on sample data |
-| AI-drafted findings with automatic citation checks | Planned |
+| Grouping related indicators | Done |
+| Findings from a fixed template (no AI), with automatic citation checks | Done, runs on your machine |
+| AI-drafted findings (Claude on Amazon Bedrock, or a local model) | Built and tested with simulated AI replies; not yet run with a real model |
+| Review queue | Findings wait as files on your machine |
 | Review web app and export | Planned |
 | Measured accuracy and cost | Planned |
 
@@ -158,6 +162,55 @@ uv run pytest tests/test_pipeline.py -v
 The 19 sample entries become 14 pieces of evidence about 13 indicators, because one link appears in
 both feeds. Running the same input again adds nothing new.
 
+Draft findings for one day of the sample data, using the fixed template (no AI, no cost):
+
+```sh
+uv run python -m agent.run --day 2026-12-20
+```
+
+It prints a run summary (trimmed):
+
+```text
+  "job_id": "job-20261220T000000Z-20261221T000000Z",
+  "provider": "baseline",
+  "evidence": 14,
+  "groups": 11,
+  "queued": 11,
+```
+
+The 14 pieces of evidence form 11 groups, one per host or file, and each group gets one finding in
+`review_queue/`, marked `pending` until someone reviews it. For example (trimmed):
+
+```json
+{
+  "indicator": "1544bf8dbaef93598472c3f64d9115d3",
+  "category": "malware_sample",
+  "confidence": "low",
+  "observed_facts": [
+    "ThreatFox lists md5 1544bf8dbaef93598472c3f64d9115d3 as payload (malware family SynthLoader, feed confidence 75%, feed time 2026-12-19 09:05 UTC)."
+  ],
+  "inferences": ["The file may be malware."],
+  "evidence_ids": ["ev_9c86e17eff619d2cb37ccc3d"],
+  "limitations": [
+    "Based only on third-party feed listings; nothing was fetched, resolved or verified.",
+    "Listed by one source only, with no independent corroboration.",
+    "Built from synthetic fixture data, not real observations."
+  ],
+  "review_status": "pending",
+  "drafted_by": "baseline"
+}
+```
+
+Running the same day again queues nothing new. Other options:
+
+- `--provider ollama` drafts with a local model through [Ollama](https://ollama.com/). Set
+  `THREATLENS_OLLAMA_MODEL` to a model you have pulled.
+- `--provider bedrock` drafts with Claude on Amazon Bedrock. This costs money; see
+  [AI drafting costs](#ai-drafting-costs).
+- `--evidence dynamodb` reads the deployed AWS table instead of the sample files.
+
+The settings are listed in `.env.example`.
+
 ### Code quality checks
 
 ```sh
@@ -180,7 +233,16 @@ ThreatLens/
 ├── pipeline/
 │   ├── normalise/       Standardises URLs, domains, IP addresses and file hashes
 │   ├── deduplicate/     Stable IDs and the evidence store with its source trail
+│   ├── correlate/       Groups indicators that share a host, or the same file
 │   └── handler.py       Standardise function: turns a queued snapshot into stored evidence
+├── agent/
+│   ├── graph/           The drafting workflow (LangGraph), the spending budget, the review queue
+│   ├── tools/           The only three tools: search_indicators, get_observations, draft_finding
+│   ├── schemas/         The finding format and the citation checks
+│   ├── prompts/         Instructions for the AI, kept apart from feed data
+│   ├── baseline.py      Fixed-template findings, without AI
+│   ├── providers.py     Claude on Amazon Bedrock, or a local model through Ollama
+│   └── run.py           Command line: draft findings for one day
 ├── infra/
 │   ├── build_lambda.py  Builds the deployment package for both functions
 │   └── terraform/       All AWS resources (bootstrap/ is the one-time account setup)
@@ -202,17 +264,15 @@ not allow republishing. Using the live feeds requires a free abuse.ch Auth-Key.
 
 ## Tech stack
 
-**In use:** Python 3.12, Pydantic (data validation), idna (international domain names), pytest,
-Ruff, uv.
+**In use:** Python 3.12, Pydantic (data validation), idna (international domain names), LangGraph
+(drafting workflow), the Anthropic Python SDK for Claude on Amazon Bedrock, optionally Ollama for a
+local model, pytest, Ruff, uv. Claude has not been called yet; the tests use simulated replies.
 
 **Deployed (sample data only):** AWS EventBridge Scheduler, Lambda, SQS, S3 and DynamoDB, managed
 with Terraform. GitHub Actions runs the checks on every change, and deploys through OIDC (no stored
 AWS keys) when started by hand.
 
-**Planned:**
-- Claude on Amazon Bedrock, and an optional local model through Ollama for development
-- LangGraph for the drafting workflow
-- FastAPI and React with TypeScript for the review app
+**Planned:** FastAPI and React with TypeScript for the review app.
 
 ## Cloud resources and costs
 
@@ -245,6 +305,34 @@ nothing happens: Lambda keeps polling the queue, and AWS bills those polls as SQ
 will be added to [docs/evaluation.md](docs/evaluation.md) once AWS billing shows them. Free-tier
 allowances, if your account has any, are not counted here.
 
+### AI drafting costs
+
+The AI step runs only when you start it with `--provider bedrock`, from your own machine. Nothing in
+AWS calls it on a schedule.
+
+| Item | Price (USD) |
+|---|---|
+| Claude Sonnet 5.5, AU profile, input | 2.20 per million tokens |
+| Claude Sonnet 5.5, AU profile, output | 11.00 per million tokens |
+
+Source: AWS Price List API, Sydney, effective 2026-11-01, queried 2026-12-20. The AU profile keeps
+requests in Sydney and Melbourne. The global profile is cheaper (2.00 and 10.00) but can process
+data in any region, so it is not used.
+
+Every run has a hard budget:
+
+| Limit | Default |
+|---|---|
+| AI calls per run | 20 (`--max-calls` to lower it) |
+| Input tokens per call | 16,000 (estimated before sending, as an upper bound) |
+| Output tokens per call | 2,048 (sent as the request's maximum, so AWS enforces it) |
+| Tokens per run, input and output together | 60,000 |
+
+A call that would go over a limit is not sent, and that group gets the template finding instead.
+Even if all 60,000 tokens were billed at the output price, a run would cost USD 0.66, so no run can
+cost more than that. This is a limit worked out from the settings, not a measured cost. Bedrock
+charges are billed through AWS Marketplace and count toward the account budget below.
+
 ### Spending safeguards
 
 - **An AWS Budget on the whole account,** not just ThreatLens: a USD 20 monthly limit, with emails
@@ -257,6 +345,7 @@ allowances, if your account has any, are not counted here.
   stops after three tries.
 - **No stored AWS keys.** GitHub Actions signs in through OIDC, and its role can manage only
   `threatlens-*` resources.
+- **A spending limit on every AI run,** described above. The AI is never called by a schedule.
 
 ### Deploy
 
@@ -290,6 +379,9 @@ aws iam list-roles --query "Roles[?starts_with(RoleName, 'threatlens')].RoleName
 
 Both should return empty lists. If you set up GitHub Actions, you can also delete the `aws`
 environment and its variables in the repository settings.
+
+Drafting findings creates nothing in AWS. Its review queue is the local `review_queue/` folder, which
+you can delete by hand.
 
 ## Documentation
 

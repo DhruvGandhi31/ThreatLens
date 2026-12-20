@@ -7,8 +7,9 @@ are labelled synthetic.
 
 - **Run:** 2026-12-20, `uv run pytest` (equivalently `python -m uv run pytest`), Python 3.12.16,
   pytest 9.2.0, Windows 11.
-- **Result:** 166 passed, 0 failed (synthetic inputs). On the merge to `main`, GitHub Actions ran
-  the suite as it was then (163 tests), lint and `terraform validate`, and all passed.
+- **Result:** 250 passed, 0 failed (synthetic inputs). An earlier merge to `main` ran the suite as
+  it was then (163 tests), lint and `terraform validate` on GitHub Actions, and all passed. The
+  agent tests have not run in CI yet.
 
 | File | Tests | Covers |
 |---|---|---|
@@ -22,9 +23,16 @@ are labelled synthetic.
 | `tests/test_deduplicate.py` | 9 | Stable IDs, first and last seen under repeats and out-of-order snapshots, multi-source indicators |
 | `tests/test_pipeline.py` | 5 | End to end on fixtures, redelivery, per-message failure, no feed text in logs |
 | `tests/test_build_lambda.py` | 3 | Package bytes do not depend on the build OS (line endings, launcher `RECORD` lines) |
+| `tests/test_correlate.py` | 6 | Grouping by exact host or file, order and repeat independence, the finding's indicator |
+| `tests/test_agent_schemas.py` | 26 | Draft schema (extra fields, enums, lengths, hidden characters), evidence checks, fixed ID patterns, the tool schema matching the model |
+| `tests/test_baseline.py` | 11 | Template categories, confidence, wording, no free feed text copied (including the planted injection tag) |
+| `tests/test_agent_tools.py` | 12 | Investigation window, both evidence readers (the DynamoDB one reads back what the pipeline wrote), the tool allowlist |
+| `tests/test_providers.py` | 15 | Bedrock and Ollama request shapes, replies, refusals and errors, all against fakes |
+| `tests/test_agent_graph.py` | 14 | The fixed graph, baseline and model runs, every fallback path, prompt separation, the budget limits, the write-once queue, the command line |
 
 Every test runs with network access blocked (`tests/conftest.py`). AWS calls go to in-memory
-stand-ins (`tests/fakes.py`). They reject any request shape the code does not use, but they are not
+stand-ins (`tests/fakes.py`), and model calls to scripted replies (`tests/agent_support.py`), so
+no test calls Bedrock or Ollama. They reject any request shape the code does not use, but they are not
 DynamoDB itself. The smoke test below checked the conditional writes against the real table.
 
 ## Pipeline on the sample feeds (synthetic)
@@ -34,6 +42,28 @@ DynamoDB itself. The smoke test below checked the conditional writes against the
 - **Result:** 19 feed entries gave 14 pieces of evidence about 13 indicators (one URL is in both
   feeds), and 5 entries were rejected with reason codes. Processing the same snapshots again, and a
   next-day snapshot, added 0 new evidence. First seen stayed on day 1, and last seen moved to day 2.
+
+## Report job on the sample feeds (synthetic, no model)
+
+- **Run 1:** 2026-12-20 15:20 UTC, `uv run python -m agent.run --day 2026-12-20` (fixtures,
+  template only, queue in a scratch folder).
+- **Run 2:** 2026-12-20 15:30 UTC,
+  `uv run python -m agent.run --day 2026-12-19 --evidence dynamodb` against the deployed table
+  (read-only), for the smoke-test day.
+
+| Run | Evidence | Groups | Queued | By template | Model calls |
+|---|---|---|---|---|---|
+| 1, fixtures | 14 | 11 | 11 | 11 | 0 |
+| 2, DynamoDB | 14 | 11 | 11 | 11 | 0 |
+
+- The two runs cited the same 14 evidence IDs and gave the same indicator, category and confidence
+  for every group. So the DynamoDB reader returns what the pipeline stored.
+- Groups with both sources (`dl.payload-host.example`, `198.51.100.23`) came out `medium`, and all
+  others `low`. Categories: 6 `malware_distribution`, 3 `command_and_control`, 2
+  `malware_sample`.
+- The same command for 2026-12-20 on DynamoDB found 0 evidence: nothing had been collected that day
+  yet.
+- These are template results on synthetic data. They are not a classification result.
 
 ## AWS deployment (synthetic data)
 
@@ -78,15 +108,17 @@ DynamoDB itself. The smoke test below checked the conditional writes against the
 
 ## Not yet run
 
-These depend on parts that are not built yet, so there are no figures for them:
+There are no figures yet for these:
 
+- Any run with a real model. A Bedrock run costs money and waits for the owner's approval; an
+  Ollama run needs a model pulled first.
 - Classification (macro-F1, per-class precision and recall against the baseline)
 - Evidence resolution and the human-checked claim sample
 - Security fixtures (unauthorised tool calls, disclosures)
-- Cost per finding and p50/p95 latency
+- Cost per finding and p50/p95 latency (the run summary records tokens and latency per call)
 - Measured AWS cost of the pipeline, including idle queue polling (waiting for billing data)
-- A scheduled run after the schedule fix (the first one is due about a day after the schedules were
-  created)
+- A scheduled run after the schedule fix. At 15:29 UTC on 2026-12-20 none had run yet: Scheduler's
+  `InvocationAttemptCount` showed only the two failed attempts at creation on 2026-12-19.
 - The dead-letter queue receiving a real failure in AWS
 - A CI build matching a Windows build byte for byte: after the next deploy from GitHub Actions, a
   local `terraform plan` should show no changes

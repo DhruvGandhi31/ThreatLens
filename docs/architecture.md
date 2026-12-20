@@ -8,8 +8,10 @@ schema + evidence validator -> review queue -> approved export. Terraform for al
 
 ## What is built so far
 
-Everything up to the evidence index. The AWS part is written and planned with Terraform but not
-deployed yet. Nothing here touches a listed indicator.
+Everything up to the review queue. The pipeline up to the evidence index is deployed in
+ap-southeast-2 and runs on sample data. The report job runs from the command line on the owner's
+machine, reading either the frozen fixtures or the deployed table; it is not deployed. The approved
+export and the review app come next. Nothing here touches a listed indicator.
 
 ```
 EventBridge Scheduler (daily, one schedule per source, passes its scheduled time)
@@ -29,6 +31,17 @@ normalise Lambda                   pipeline/handler.py
    |  build_evidence() + upsert     pipeline/deduplicate/
    v
 DynamoDB evidence index (threatlens-evidence)
+   |
+   v
+report job, one UTC day        python -m agent.run --day YYYY-MM-DD    agent/run.py
+   |  retrieve    search_indicators, get_observations              agent/tools/
+   |  correlate   group by exact host or file hash; skip groups
+   |              already queued for this job                       pipeline/correlate/
+   |  draft       at most one model call per group, within budget   agent/graph/, agent/providers.py
+   |  validate    allowlist, schema, evidence IDs; else baseline    agent/schemas/, agent/baseline.py
+   |  queue       write-once JSON per finding                       agent/graph/queue.py
+   v
+review_queue/<job_id>/<finding_id>.json  (local, git-ignored; review_status "pending")
 ```
 
 ### Adapter contract (`ingestion/adapters/base.py`)
@@ -89,6 +102,53 @@ once correlation is added.
   runs and snapshots processed out of order give the same final state as one in-order pass.
 - Times are stored as fixed-width UTC text, so text order is time order.
 
+### Report job and agent (`agent/`, `pipeline/correlate/`)
+
+- **Graph.** A LangGraph `StateGraph` with five nodes and fixed edges: retrieve, correlate, draft,
+  validate, queue. There is no loop and no model-chosen step. A test checks the edge list.
+- **Window and IDs.** A job covers one UTC day. `job_id` is `job-<start>-<end>` in compact UTC.
+  `finding_id` is `finding-` plus 24 hex characters of SHA-256 over the job ID and the group key, so
+  a rerun of the same day produces the same IDs.
+- **Retrieve.** `search_indicators(window)` lists indicators with evidence in the window, and
+  `get_observations(indicator, window)` returns that evidence. On DynamoDB this is a paged `Scan`
+  for `EV#` items, then one `Query` per indicator. Evidence counts as in the window when it was first
+  retrieved before the window's end and last retrieved after its start. The table keeps only the
+  first and last retrieval, so evidence that skipped a day in between still counts for that day.
+  The fixture reader builds evidence with the same adapters and normalisation as the pipeline.
+- **Correlate.** A URL groups under its host, and a domain or IP under its value. A file hash stands
+  alone. Matching is exact: there is no parent-domain roll-up and no lookup. A finding's `indicator`
+  is the group's only indicator, or the shared host when there are several.
+- **Draft.** Each group gets at most one model request: the system prompt, one user turn holding
+  the group as JSON in an `<evidence>` block, and one tool, `draft_finding`. In the JSON, `<`, `>`
+  and `&` are escaped, so feed text cannot close or fake the block. The JSON carries only record
+  fields (evidence ID, source, type, value, port, threat type, malware, status, feed confidence,
+  tags, times, synthetic flag); reporter names and raw values are left out.
+- **Model call (Bedrock).** `bedrock-runtime` in ap-southeast-2 with `au.anthropic.claude-sonnet-5-5`,
+  `strict: true` on the tool, `tool_choice` `auto` with parallel tool use off, thinking
+  `between_tools` (no up-front thinking), effort `low`, and `max_tokens` from the budget. Sonnet 5.5
+  rejects forced `tool_choice` and disabled thinking, so the prompt names the tool. The SDK retries
+  throttling, server and connection errors up to twice; there is no other retry.
+- **Model call (Ollama).** `POST /api/chat` with the same tool as a function, `temperature` 0, and
+  `num_predict` from the budget.
+- **Validate.** Any tool call other than `draft_finding` is counted as unauthorised and rejected. A
+  draft must match `FindingDraft` exactly: no extra fields, so it cannot set `review_status` or IDs;
+  1–10 statements per list, each at most 500 characters with no control or invisible characters; and
+  1–50 cited IDs. Every cited ID must be unique and belong to that group's retrieved evidence. A
+  rejected draft, a refusal, a cut-off reply, a provider error or a budget stop gives the group the
+  baseline finding, with the reason in `fallback_reason`.
+- **Baseline.** Category from the feed threat types (`malware_download` and `payload_delivery` to
+  `malware_distribution`, `botnet_cc` to `command_and_control`, `payload` to `malware_sample`). The
+  majority wins, and a tie goes to the more specific role in that order. Confidence is `medium` when
+  both sources list the group and `low` otherwise, never `high`. Facts come from templates. Tags,
+  reporter names and unknown threat types are never copied, and a malware family name is copied
+  only if it looks like one.
+- **Budget.** Before each call, the request's UTF-8 byte count plus 1,000 must fit the per-call input
+  limit, and that plus `max_tokens` must fit what is left of the run total. A token covers at least
+  one byte, so bytes bound tokens. After each call, the tokens the provider reports are added.
+- **Queue.** One file per finding, opened in exclusive-create mode, so a finding is never
+  overwritten. The correlate step skips groups whose finding is already queued, so a rerun repeats
+  no model call.
+
 ### AWS pipeline (`infra/terraform/`)
 
 - **Idempotent at every step.** The snapshot key is derived from the scheduled time, so a retried
@@ -109,16 +169,16 @@ Settled with the owner on 2026-12-20 (the spec's open decisions):
 1. **LLM provider.** Amazon Bedrock, Claude Sonnet 5.5 via the AU geo inference profile
    (`au.anthropic.claude-sonnet-5-5`; routes only between Sydney and Melbourne), for the deployed
    pipeline and the recorded eval. Ollama on the developer machine for local development. Both sit
-   behind one thin provider interface (not built yet).
+   behind one thin provider interface (`agent/providers.py`).
    - Why: no Claude model runs in-Region in ap-southeast-2; the AU profile keeps data in Australia.
-   - Price (AWS Price List API, ap-southeast-2, published 2026-12-18): USD 2.20 per 1M input tokens
-     and USD 11.00 per 1M output tokens.
+   - Price (AWS Price List API, ap-southeast-2, effective 2026-11-01, queried 2026-12-20): USD 2.20
+     per 1M input tokens and USD 11.00 per 1M output tokens.
    - Ollama is not named in the spec; this is a recorded deviation. It cannot serve the deployed
      pipeline.
 2. **abuse.ch access.** Synthetic fixtures only for now. Live ingestion stays off until the owner
    confirms an Auth-Key and a not-for-profit use.
 3. **Agent graph.** LangGraph with a small explicit graph and fixed edges, with no autonomous loop
-   (not built yet).
+   (`agent/graph/graph.py`).
 4. **Tooling.** uv-managed Python 3.12 (matches the Lambda runtime); a separate git repo per project.
 
 Choices made while building ingestion and normalisation (the simplest option consistent with the
@@ -164,6 +224,32 @@ Choices made while building the AWS pipeline:
   code path to a feed.
 - **No snapshot expiry.** Raw snapshots back the provenance trail and are a few KB each. Revisit when
   live ingestion is on.
+
+Choices made while building the agent:
+
+- **`bedrock-runtime`, not `bedrock-mantle`.** AWS's Sonnet 5.5 model card (read 2026-12-20) lists
+  geo profiles only for `bedrock-runtime`, and no Mantle availability in ap-southeast-2. Token
+  counting is not offered on `bedrock-runtime` for this model, so the budget uses a local
+  upper-bound estimate.
+- **The report job runs locally, not as a Lambda.** It adds no AWS resources. With
+  `--evidence dynamodb` it reads the deployed table with the caller's own AWS credentials. Running
+  it in AWS would need a function or schedule and a role allowed to call Bedrock; that is a
+  proposal, not built.
+- **The model gets one tool.** `search_indicators` and `get_observations` are called by graph
+  nodes. The model cannot ask for more data, so a drafted finding rests only on the evidence it was
+  shown.
+- **No second model call.** A refusal or a bad draft goes straight to the baseline. A retry on
+  another model, for example Claude Sonnet 5 after a refusal, would add cost and is not built.
+- **Thinking off and effort low.** This is the cheapest setting. It has not been tuned; the
+  evaluation will show whether it is enough.
+- **Validation against the group, not the whole run.** A draft may cite only evidence from its own
+  group, which is stricter than the spec's "current retrieval set".
+- **`job_id`, `drafted_by` and `fallback_reason` added to the finding.** The spec allows extending
+  the output contract if needed. These say which run produced a finding, and whether the model or
+  the template wrote it and why.
+- **File-based review queue.** Findings wait as local JSON files, which the review API can read.
+- **Separate dependency group.** LangGraph and the Anthropic SDK are in the uv group `agent`. The
+  Lambda package exports only the main dependencies (`--no-default-groups`), so it did not grow.
 
 ## To verify before live ingestion
 

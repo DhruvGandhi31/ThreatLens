@@ -9,6 +9,7 @@ and ReturnValues=UPDATED_OLD returns the prior values of the updated attributes 
 import io
 import re
 from collections.abc import Mapping
+from decimal import Decimal
 
 from botocore.exceptions import ClientError
 
@@ -122,3 +123,102 @@ class FakeTable:
 
     def partition(self, pk: str) -> dict[str, dict[str, object]]:
         return {sk: item for (p, sk), item in self.items.items() if p == pk}
+
+
+_PLACEHOLDER = re.compile(r"[#:]\w+")
+
+
+class FakeReadTable:
+    """Scan and query over items a FakeTable holds, in the shapes DynamoIndex sends.
+
+    As in DynamoDB, results come in pages (filters apply after paging, so a page can be empty yet
+    have more to follow), numbers come back as Decimal, and every placeholder must be used.
+    """
+
+    page_size = 4
+
+    def __init__(self, items: dict[tuple[str, str], dict[str, object]]) -> None:
+        self.items = items
+        self.requests = 0
+
+    def scan(
+        self,
+        *,
+        FilterExpression: str,
+        ProjectionExpression: str,
+        ExpressionAttributeNames: dict[str, str],
+        ExpressionAttributeValues: dict[str, object],
+        ExclusiveStartKey: dict[str, str] | None = None,
+    ) -> dict[str, object]:
+        assert FilterExpression == "begins_with(#sk, :ev) AND #first < :end AND #last >= :start"
+        assert ProjectionExpression == "#pk"
+        names, values = ExpressionAttributeNames, ExpressionAttributeValues
+        self._check_placeholders([FilterExpression, ProjectionExpression], names, values)
+        keys = sorted(self.items)
+        page, last = self._page(keys, ExclusiveStartKey)
+        rows = [
+            {"pk": pk}
+            for pk, sk in page
+            if sk.startswith(str(values[":ev"])) and _in_window(self.items[(pk, sk)], values)
+        ]
+        return self._response(rows, last)
+
+    def query(
+        self,
+        *,
+        KeyConditionExpression: str,
+        FilterExpression: str,
+        ExpressionAttributeNames: dict[str, str],
+        ExpressionAttributeValues: dict[str, object],
+        ExclusiveStartKey: dict[str, str] | None = None,
+    ) -> dict[str, object]:
+        assert KeyConditionExpression == "#pk = :pk AND begins_with(#sk, :ev)"
+        assert FilterExpression == "#first < :end AND #last >= :start"
+        names, values = ExpressionAttributeNames, ExpressionAttributeValues
+        self._check_placeholders([KeyConditionExpression, FilterExpression], names, values)
+        keys = sorted(
+            key
+            for key in self.items
+            if key[0] == values[":pk"] and key[1].startswith(str(values[":ev"]))
+        )
+        page, last = self._page(keys, ExclusiveStartKey)
+        rows = [_as_dynamo(self.items[key]) for key in page if _in_window(self.items[key], values)]
+        return self._response(rows, last)
+
+    def _page(
+        self, keys: list[tuple[str, str]], start: dict[str, str] | None
+    ) -> tuple[list[tuple[str, str]], tuple[str, str] | None]:
+        self.requests += 1
+        first = keys.index((start["pk"], start["sk"])) + 1 if start else 0
+        page = keys[first : first + self.page_size]
+        more = first + self.page_size < len(keys)
+        return page, page[-1] if more else None
+
+    @staticmethod
+    def _response(rows: list[dict[str, object]], last: tuple[str, str] | None) -> dict[str, object]:
+        response: dict[str, object] = {"Items": rows}
+        if last:
+            response["LastEvaluatedKey"] = {"pk": last[0], "sk": last[1]}
+        return response
+
+    @staticmethod
+    def _check_placeholders(
+        expressions: list[str], names: dict[str, str], values: dict[str, object]
+    ) -> None:
+        used = {token for expression in expressions for token in _PLACEHOLDER.findall(expression)}
+        if used != set(names) | set(values):
+            raise client_error("ValidationException", "Query")
+
+
+def _in_window(item: dict[str, object], values: dict[str, object]) -> bool:
+    return str(item["first_retrieved_at"]) < str(values[":end"]) and str(
+        item["last_retrieved_at"]
+    ) >= str(values[":start"])
+
+
+def _as_dynamo(item: dict[str, object]) -> dict[str, object]:
+    """Numbers as boto3 returns them."""
+    return {
+        name: Decimal(value) if isinstance(value, int) and not isinstance(value, bool) else value
+        for name, value in item.items()
+    }
