@@ -122,7 +122,9 @@ once correlation is added.
   the group as JSON in an `<evidence>` block, and one tool, `draft_finding`. In the JSON, `<`, `>`
   and `&` are escaped, so feed text cannot close or fake the block. The JSON carries only record
   fields (evidence ID, source, type, value, port, threat type, malware, status, feed confidence,
-  tags, times, synthetic flag); reporter names and raw values are left out.
+  tags, times, synthetic flag); reporter names and raw values are left out. The status goes in as
+  `status_at_retrieval`, and the prompt says it applies when the feed was downloaded, not when the
+  indicator was listed: in the first model runs it was misread that way (see evaluation.md).
 - **Model call (Bedrock).** `bedrock-runtime` in ap-southeast-2 with `au.anthropic.claude-sonnet-5-5`,
   `strict: true` on the tool, `tool_choice` `auto` with parallel tool use off, `max_tokens` from
   the budget, and for Sonnet 5.5 only, thinking `between_tools` (no up-front thinking) and effort

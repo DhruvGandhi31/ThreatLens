@@ -174,6 +174,15 @@ def test_feed_text_cannot_close_the_evidence_block():
     assert json.loads(body)["records"][0]["tags"] == list(hostile.tags)
 
 
+def test_status_is_labelled_with_the_time_it_applies_to():
+    item = make_evidence(status="online")
+    body = render_group(correlate([item])[0]).removeprefix("<evidence>\n")
+    record = json.loads(body.removesuffix("\n</evidence>"))["records"][0]
+    assert record["status_at_retrieval"] == "online"
+    assert "status" not in record
+    assert "status_at_retrieval" in SYSTEM_PROMPT
+
+
 def test_call_budget_stops_model_calls(evidence, tmp_path):
     provider = ScriptedProvider(valid_reply)
     summary, _ = _run(evidence, tmp_path, provider, BudgetLimits(max_calls=3))

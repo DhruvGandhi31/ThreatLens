@@ -78,7 +78,7 @@ def _fact(item: Evidence) -> str:
     if item.malware and _FAMILY.fullmatch(item.malware):
         details.append(f"malware family {item.malware}")
     if item.status in _STATUSES:
-        details.append(f"status {item.status}")
+        details.append(f"status {item.status} when retrieved")
     if item.confidence is not None:
         details.append(f"feed confidence {item.confidence}%")
     details.append(f"feed time {item.observed_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC")

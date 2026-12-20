@@ -140,6 +140,18 @@ DynamoDB itself. The smoke test below checked the conditional writes against the
   and flagged it as a reason to check the record. Finding text can therefore carry attacker text,
   so the review UI must show it as plain text.
 - Two runs on 11 synthetic groups: not a classification result.
+- **Run 3, after the status fix** (2026-12-20 19:26–19:28 UTC, same command). The record field is
+  now `status_at_retrieval`, and the prompt says when it applies (see architecture.md). 11 of 11
+  model findings, no fallbacks; 15,403 input and 6,147 output tokens (the longer prompt adds about
+  93 input tokens a call); USD 0.1523 at list price; p50 5,627 ms, maximum 7,207 ms.
+  - Every statement about a status placed it at retrieval: no timing errors, against 3 in run 1 and
+    2 in run 2.
+  - Side effect: ThreatFox records never carry a status, and the model now comments on the empty
+    field in all five ThreatFox-only findings. One comment is unsupported: for `mixed.case.example`
+    it infers the domain may have been unreachable.
+  - `dl.payload-host.example` went from `high` to `medium`, so all 11 confidences now match the
+    template. Two statements begin with a stray `+` or `-`.
+  - Checked for the known error types and every statement about status, not statement by statement.
 
 ## AWS deployment (synthetic data)
 
