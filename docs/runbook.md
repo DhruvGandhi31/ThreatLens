@@ -73,6 +73,19 @@ One-time setup in the GitHub repository settings:
 The deploy role can manage only `threatlens-*` resources, and any role it creates must carry the
 `threatlens-app-boundary` permissions boundary.
 
+If the deploy fails with `Not authorized to perform sts:AssumeRoleWithWebIdentity`, the token's
+subject does not match the role's trust policy. CloudTrail records the subject GitHub sent:
+
+```sh
+aws cloudtrail lookup-events --region ap-southeast-2 --max-results 5 \
+  --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRoleWithWebIdentity \
+  --query 'Events[].CloudTrailEvent' --output text | grep -o '"userName":"[^"]*"'
+aws iam get-role --role-name threatlens-ci-deploy --query 'Role.AssumeRolePolicyDocument'
+```
+
+The trust policy is built from `github_repository`, `github_owner_id`, `github_repository_id` and
+`github_environment` in the bootstrap stack.
+
 ## Smoke test after a deploy
 
 Run one ingest by hand, then check what it produced:

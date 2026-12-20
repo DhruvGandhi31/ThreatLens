@@ -10,6 +10,18 @@ variable "github_repository" {
   default     = "DhruvGandhi31/ThreatLens"
 }
 
+variable "github_owner_id" {
+  description = "Numeric ID of the repository owner, part of GitHub's OIDC subject. Public: owner.id in https://api.github.com/repos/OWNER/NAME."
+  type        = number
+  default     = 96539582
+}
+
+variable "github_repository_id" {
+  description = "Numeric ID of the repository, part of GitHub's OIDC subject. Public: id in the same API response."
+  type        = number
+  default     = 1503491492
+}
+
 variable "github_environment" {
   description = "GitHub environment the deploy job runs in. Only jobs in it can assume the deploy role."
   type        = string

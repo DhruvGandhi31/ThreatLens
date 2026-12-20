@@ -143,6 +143,11 @@ Choices made while building the AWS pipeline:
 - **The CI role is fenced in.** It can manage only `threatlens-*` resources, and it can create or
   change a role only if that role carries the boundary. Without that, a deploy role able to create
   roles could grant itself more.
+- **The deploy role trusts GitHub's immutable subject,**
+  `repo:OWNER@OWNER-ID/REPO@REPO-ID:environment:aws`, which repositories created after 2026-07-15
+  get by default ([GitHub changelog](https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-GitHub-actions-oidc-tokens/)).
+  The numeric IDs stop a re-created repository with the same name from matching. The first deploy
+  run failed because the role expected the older `repo:OWNER/REPO:...` form.
 - **Deploys are manual.** The `deploy` workflow runs only when started by hand on `main`, in the
   `aws` environment that the role trusts. Merging alone never changes AWS.
 - **One package for both functions.** It targets Arm (Graviton), and `infra/build_lambda.py` builds it

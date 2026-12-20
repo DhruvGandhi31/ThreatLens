@@ -4,6 +4,12 @@ locals {
   account = data.aws_caller_identity.current.account_id
   region  = var.region
 
+  # GitHub's immutable OIDC subject (default for repositories created after 2026-07-15). The numeric
+  # IDs stop a deleted and re-created repository with the same name from matching.
+  repo_owner     = split("/", var.github_repository)[0]
+  repo_name      = split("/", var.github_repository)[1]
+  github_subject = "repo:${local.repo_owner}@${var.github_owner_id}/${local.repo_name}@${var.github_repository_id}:environment:${var.github_environment}"
+
   # Names the app stack uses. App roles must start with "threatlens-app-" and carry the boundary.
   state_bucket = "threatlens-tfstate-${local.account}"
   app_roles    = "arn:aws:iam::${local.account}:role/threatlens-app-*"
@@ -131,7 +137,7 @@ data "aws_iam_policy_document" "deploy_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:environment:${var.github_environment}"]
+      values   = [local.github_subject]
     }
   }
 }
