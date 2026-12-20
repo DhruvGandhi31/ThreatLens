@@ -63,6 +63,15 @@ class Provider(Protocol):
     def complete(self, request: ModelRequest) -> ModelReply: ...
 
 
+def model_settings(model: str) -> dict[str, object]:
+    """Thinking and effort for the model. Sonnet 5.5 rejects disabled thinking, so "between_tools"
+    turns up-front thinking off there. Older models, such as the Claude Haiku 4.5 stopgap, take
+    neither field and run without thinking when it is left out."""
+    if model.endswith("claude-sonnet-5-5"):
+        return {"thinking": {"type": "between_tools"}, "output_config": {"effort": "low"}}
+    return {}
+
+
 class BedrockProvider:
     name = "bedrock"
 
@@ -77,8 +86,8 @@ class BedrockProvider:
         return cls(client, os.environ.get("THREATLENS_BEDROCK_MODEL", BEDROCK_MODEL))
 
     def complete(self, request: ModelRequest) -> ModelReply:
-        # Sonnet 5.5 rejects forced tool_choice and disabled thinking: the prompt names the tool,
-        # "between_tools" skips up-front thinking, and strict mode holds the input to the schema.
+        # Sonnet 5.5 rejects forced tool_choice, so every model gets "auto" and the prompt names
+        # the tool; strict mode holds the input to the schema.
         try:
             message = self._client.messages.create(
                 model=self.model,
@@ -87,8 +96,7 @@ class BedrockProvider:
                 messages=[{"role": "user", "content": request.user}],
                 tools=[{**request.tool, "strict": True}],
                 tool_choice={"type": "auto", "disable_parallel_tool_use": True},
-                thinking={"type": "between_tools"},
-                output_config={"effort": "low"},
+                **model_settings(self.model),
             )
         except anthropic.APIStatusError as exc:
             raise ProviderError(f"api_status_{exc.status_code}") from exc

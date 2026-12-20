@@ -124,8 +124,9 @@ once correlation is added.
   fields (evidence ID, source, type, value, port, threat type, malware, status, feed confidence,
   tags, times, synthetic flag); reporter names and raw values are left out.
 - **Model call (Bedrock).** `bedrock-runtime` in ap-southeast-2 with `au.anthropic.claude-sonnet-5-5`,
-  `strict: true` on the tool, `tool_choice` `auto` with parallel tool use off, thinking
-  `between_tools` (no up-front thinking), effort `low`, and `max_tokens` from the budget. Sonnet 5.5
+  `strict: true` on the tool, `tool_choice` `auto` with parallel tool use off, `max_tokens` from
+  the budget, and for Sonnet 5.5 only, thinking `between_tools` (no up-front thinking) and effort
+  `low`. Older models take neither field and run without thinking. Sonnet 5.5
   rejects forced `tool_choice` and disabled thinking, so the prompt names the tool. The SDK retries
   throttling, server and connection errors up to twice; there is no other retry.
 - **Model call (Ollama).** `POST /api/chat` with the same tool as a function, `temperature` 0, and
@@ -238,6 +239,11 @@ Choices made while building the agent:
 - **The model gets one tool.** `search_indicators` and `get_observations` are called by graph
   nodes. The model cannot ask for more data, so a drafted finding rests only on the evidence it was
   shown.
+- **Older Claude models as a stopgap.** AWS has not enabled Sonnet 5.5 or any newer Claude model
+  for this account (see evaluation.md). Until it does, runs set `THREATLENS_BEDROCK_MODEL`:
+  `au.anthropic.claude-sonnet-4-6` for the first few runs (USD 3.30 and 16.50 per 1M tokens), then
+  `au.anthropic.claude-haiku-4-5-20251001-v1:0` (USD 1.10 and 5.50). Same AU routing; prices from
+  the AWS Price List API, effective 2026-11-01, queried 2026-12-20. The default stays Sonnet 5.5.
 - **No second model call.** A refusal or a bad draft goes straight to the baseline. A retry on
   another model, for example Claude Sonnet 5 after a refusal, would add cost and is not built.
 - **Thinking off and effort low.** This is the cheapest setting. It has not been tuned; the

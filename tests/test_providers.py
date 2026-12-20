@@ -83,6 +83,16 @@ def test_bedrock_request_shape():
     assert "temperature" not in kwargs
 
 
+def test_older_models_get_no_thinking_or_effort_settings():
+    client = FakeClient(_message([]))
+    BedrockProvider(client, "au.anthropic.claude-haiku-4-5-20251001-v1:0").complete(REQUEST)
+    [kwargs] = client.messages.calls
+    assert kwargs["model"] == "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+    assert "thinking" not in kwargs
+    assert "output_config" not in kwargs
+    assert kwargs["tools"] == [{**DRAFT_FINDING_TOOL, "strict": True}]
+
+
 def test_bedrock_reply_carries_tool_calls_and_usage():
     content = [
         {"type": "text", "text": "Drafting."},
