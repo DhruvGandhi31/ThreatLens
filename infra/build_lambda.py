@@ -4,8 +4,9 @@ Run from anywhere: `uv run python infra/build_lambda.py`.
 
 - Third-party wheels are the runtime dependencies pinned in uv.lock, installed with hash checking.
   boto3 is not packaged: the Lambda Python runtime provides it.
-- The zip is reproducible (sorted entries, fixed timestamps), so Terraform only redeploys when
-  the code, fixtures or dependencies actually change.
+- The zip is reproducible on any build machine (sorted entries, fixed timestamps, LF line endings
+  for our own text files, no host-specific RECORD lines), so Terraform only redeploys when the
+  code, fixtures or dependencies actually change.
 - Nothing is deleted. Dependencies are installed once per lock state into build/deps-<hash>/;
   old ones can be cleared by hand.
 """
@@ -29,6 +30,7 @@ PLATFORM = "aarch64-manylinux2014"
 PYTHON = "3.12"
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 INSTALLER_FILES = {"bin", ".lock"}  # uv's console-script launchers and lock: host-specific, unused
+TEXT_SUFFIXES = {".py", ".md"}  # git on Windows may check these out with CRLF line endings
 
 
 def uv() -> list[str]:
@@ -78,6 +80,19 @@ def package_files(dependencies: Path) -> Iterator[tuple[str, Path]]:
                 yield name.as_posix(), path
 
 
+def stored_bytes(name: str, data: bytes) -> bytes:
+    """The bytes stored for an archive entry, the same whichever OS runs the build."""
+    own = name.split("/", 1)[0] in SOURCES or name.startswith(f"{FIXTURES.as_posix()}/")
+    if own and Path(name).suffix in TEXT_SUFFIXES:
+        return data.replace(b"\r\n", b"\n")  # fixture JSON is byte-pinned and never rewritten
+    if name.endswith(".dist-info/RECORD"):
+        # Drop entries for the launchers left out above: their names differ by OS (idna.exe).
+        lines = data.decode("utf-8").splitlines(keepends=True)
+        kept = [line for line in lines if line.split("/", 1)[0] not in INSTALLER_FILES]
+        return "".join(kept).encode("utf-8")
+    return data
+
+
 def write_zip(dependencies: Path) -> None:
     entries = sorted(package_files(dependencies))
     with zipfile.ZipFile(PACKAGE, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
@@ -85,7 +100,7 @@ def write_zip(dependencies: Path) -> None:
             info = zipfile.ZipInfo(name, date_time=ZIP_TIME)
             info.external_attr = 0o644 << 16
             info.compress_type = zipfile.ZIP_DEFLATED
-            archive.writestr(info, path.read_bytes())
+            archive.writestr(info, stored_bytes(name, path.read_bytes()))
 
 
 def main() -> None:

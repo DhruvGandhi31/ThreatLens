@@ -2,7 +2,7 @@
 
 Local checks need only uv. The AWS steps need Terraform 1.10 or later, the AWS CLI, and credentials
 for the target account. The AWS steps below were first run on 2026-12-20 from a Windows machine. The
-GitHub Actions deploy has not been run yet.
+GitHub Actions deploy first succeeded on the same day.
 
 ## Local checks
 
@@ -30,7 +30,7 @@ uv run python -c "from ingestion.adapters import ADAPTERS; from ingestion.fixtur
 ## Deploy to AWS
 
 1. **Build the package** for both functions (Linux Arm, Python 3.12). It is written to
-   `build/lambda.zip`, and the same inputs always give the same bytes.
+   `build/lambda.zip`, and the same inputs give the same bytes on Windows and Linux.
 
    ```sh
    uv run python infra/build_lambda.py

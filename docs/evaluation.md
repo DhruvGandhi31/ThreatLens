@@ -7,8 +7,8 @@ are labelled synthetic.
 
 - **Run:** 2026-12-20, `uv run pytest` (equivalently `python -m uv run pytest`), Python 3.12.16,
   pytest 9.2.0, Windows 11.
-- **Result:** 163 passed, 0 failed (synthetic inputs). The same suite, with lint and
-  `terraform validate`, passed in GitHub Actions on the merge to `main`.
+- **Result:** 166 passed, 0 failed (synthetic inputs). On the merge to `main`, GitHub Actions ran
+  the suite as it was then (163 tests), lint and `terraform validate`, and all passed.
 
 | File | Tests | Covers |
 |---|---|---|
@@ -21,6 +21,7 @@ are labelled synthetic.
 | `tests/test_ingest.py` | 14 | Snapshot keys, message validation, ingest to S3 and queue, retries, fixture-only mode, the schedule's input |
 | `tests/test_deduplicate.py` | 9 | Stable IDs, first and last seen under repeats and out-of-order snapshots, multi-source indicators |
 | `tests/test_pipeline.py` | 5 | End to end on fixtures, redelivery, per-message failure, no feed text in logs |
+| `tests/test_build_lambda.py` | 3 | Package bytes do not depend on the build OS (line endings, launcher `RECORD` lines) |
 
 Every test runs with network access blocked (`tests/conftest.py`). AWS calls go to in-memory
 stand-ins (`tests/fakes.py`). They reject any request shape the code does not use, but they are not
@@ -63,6 +64,17 @@ DynamoDB itself. The smoke test below checked the conditional writes against the
   passed the placeholder text instead of the time. The input is now a plain string, AWS stores it
   unescaped (checked with `aws scheduler get-schedule`), and
   `test_the_schedule_input_keeps_the_scheduler_placeholder_literal` guards it.
+- **GitHub Actions deploy:** the first run (2026-12-19, 21:45 UTC) failed at sign-in with
+  `Not authorized to perform sts:AssumeRoleWithWebIdentity`. GitHub now puts the owner and
+  repository IDs in the OIDC subject, and the role expected the older form; CloudTrail showed the
+  subject sent. After the trust policy fix (1 changed), the run on 2026-12-20 succeeded and updated
+  both functions at 14:10 UTC.
+- **Found and fixed:** that run uploaded a package whose bytes differed from the Windows build.
+  Comparing the two zips entry by entry showed 11 source files and the fixtures README with CRLF
+  line endings on Windows, and one `RECORD` line naming a launcher that differs by OS (`bin/idna`
+  or `bin/idna.exe`). `infra/build_lambda.py` now stores our text files with LF and drops those
+  lines. Afterwards the Windows build differed from the deployed Linux build only by that dropped
+  line.
 
 ## Not yet run
 
@@ -75,4 +87,6 @@ These depend on parts that are not built yet, so there are no figures for them:
 - Measured AWS cost of the pipeline, including idle queue polling (waiting for billing data)
 - A scheduled run after the schedule fix (the first one is due about a day after the schedules were
   created)
-- The GitHub Actions deploy workflow, and the dead-letter queue receiving a real failure in AWS
+- The dead-letter queue receiving a real failure in AWS
+- A CI build matching a Windows build byte for byte: after the next deploy from GitHub Actions, a
+  local `terraform plan` should show no changes

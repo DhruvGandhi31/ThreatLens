@@ -206,8 +206,8 @@ not allow republishing. Using the live feeds requires a free abuse.ch Auth-Key.
 Ruff, uv.
 
 **Deployed (sample data only):** AWS EventBridge Scheduler, Lambda, SQS, S3 and DynamoDB, managed
-with Terraform. GitHub Actions runs the checks on every change; its OIDC deploy (no stored AWS keys)
-is written but has not been run yet.
+with Terraform. GitHub Actions runs the checks on every change, and deploys through OIDC (no stored
+AWS keys) when started by hand.
 
 **Planned:**
 - Claude on Amazon Bedrock, and an optional local model through Ollama for development

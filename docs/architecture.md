@@ -151,8 +151,8 @@ Choices made while building the AWS pipeline:
 - **Deploys are manual.** The `deploy` workflow runs only when started by hand on `main`, in the
   `aws` environment that the role trusts. Merging alone never changes AWS.
 - **One package for both functions.** It targets Arm (Graviton), and `infra/build_lambda.py` builds it
-  reproducibly. Runtime dependencies come from `uv.lock` with hash checking. boto3 comes from the
-  Lambda runtime.
+  reproducibly, with the same bytes on Windows and on GitHub's Linux runners. Runtime dependencies
+  come from `uv.lock` with hash checking. boto3 comes from the Lambda runtime.
 - **Account-wide budget.** USD 20 a month, with emails at USD 5, 10 and 20 of actual spend and when
   the forecast passes 20. It has no filter, so it also reports spending outside ThreatLens.
 - **Schedule input is a plain JSON string.** Terraform's `jsonencode` escapes `<` and `>`, and
