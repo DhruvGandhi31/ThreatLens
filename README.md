@@ -68,7 +68,7 @@ ThreatLens is a work in progress.
 | Scheduled collection and storage in the cloud (AWS) | Deployed in Sydney, running on sample data |
 | Grouping related indicators | Done |
 | Findings from a fixed template (no AI), with automatic citation checks | Done, runs on your machine |
-| AI-drafted findings (Claude on Amazon Bedrock, or a local model) | Built and tested with simulated AI replies; not yet run with a real model |
+| AI-drafted findings (Claude on Amazon Bedrock, or a local model) | Built; run on the sample data with Claude Sonnet 4.6 and Haiku 4.5, stopgaps until AWS enables Sonnet 5.5 for this account |
 | Review queue | Findings wait as files on your machine |
 | Review web app and export | Planned |
 | Measured accuracy and cost | Planned |
@@ -266,7 +266,8 @@ not allow republishing. Using the live feeds requires a free abuse.ch Auth-Key.
 
 **In use:** Python 3.12, Pydantic (data validation), idna (international domain names), LangGraph
 (drafting workflow), the Anthropic Python SDK for Claude on Amazon Bedrock, optionally Ollama for a
-local model, pytest, Ruff, uv. Claude has not been called yet; the tests use simulated replies.
+local model, pytest, Ruff, uv. The tests use simulated AI replies; Claude has been called only in
+recorded runs (see [docs/evaluation.md](docs/evaluation.md)).
 
 **Deployed (sample data only):** AWS EventBridge Scheduler, Lambda, SQS, S3 and DynamoDB, managed
 with Terraform. GitHub Actions runs the checks on every change, and deploys through OIDC (no stored
@@ -330,7 +331,12 @@ Every run has a hard budget:
 
 A call that would go over a limit is not sent, and that group gets the template finding instead.
 Even if all 60,000 tokens were billed at the output price, a run would cost USD 0.66, so no run can
-cost more than that. This is a limit worked out from the settings, not a measured cost. Bedrock
+cost more than that. This is a limit worked out from the settings, not a measured cost.
+
+AWS has not yet enabled Sonnet 5.5 for this account. Until it does, runs use an older Claude model
+through the same AU profile: Sonnet 4.6 for the first few runs (USD 3.30 and 16.50 per million tokens,
+so the same budget caps a run at USD 0.99), then Haiku 4.5 (USD 1.10 and 5.50, cap USD 0.33). On the
+sample data a run cost USD 0.15 with Sonnet 4.6 and USD 0.04 with Haiku 4.5, at list price. Bedrock
 charges are billed through AWS Marketplace and count toward the account budget below.
 
 ### Spending safeguards

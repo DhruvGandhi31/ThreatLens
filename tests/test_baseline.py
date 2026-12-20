@@ -34,8 +34,8 @@ def test_disagreeing_records_go_to_the_more_specific_role(groups):
     assert finding.confidence == "medium"
     assert any("ip 198.51.100.23 port 8443 as botnet_cc" in fact for fact in finding.observed_facts)
     assert any(
-        "url https://198.51.100.23:8443/update/client.exe as malware_download (status online"
-        in fact
+        "url https://198.51.100.23:8443/update/client.exe as malware_download "
+        "(status online when retrieved, feed time 2026-12-19 09:40 UTC)" in fact
         for fact in finding.observed_facts
     )
 

@@ -60,8 +60,13 @@ uv run python -m agent.run --day 2026-12-20 --provider bedrock --max-calls 3   #
 - **Bedrock.** Your AWS credentials need `bedrock:InvokeModel` on the AU inference profile
   (`arn:aws:bedrock:ap-southeast-2:<account-id>:inference-profile/au.anthropic.claude-sonnet-5-5`)
   and on `anthropic.claude-sonnet-5-5` in both `ap-southeast-2` and `ap-southeast-4`, where the
-  profile routes requests. If the summary shows `api_status_403`, check model access in the
-  Bedrock console and these permissions. Each run stays within the budget in the README; lower it
+  profile routes requests. To use another model, set `THREATLENS_BEDROCK_MODEL`, for example
+  `au.anthropic.claude-sonnet-4-6` or `au.anthropic.claude-haiku-4-5-20251001-v1:0` (stopgaps
+  while Sonnet 5.5 is not enabled for the account). If the summary shows `api_status_403`, check model access in the Bedrock console
+  and these permissions. Anthropic models also need a one-time use-case form and
+  an accepted offer for the account; `aws bedrock get-foundation-model-availability --model-id
+  anthropic.claude-sonnet-5-5` shows the agreement status. If the error says the model "is not
+  available for this account", the block is on the account, and AWS Support has to lift it. Each run stays within the budget in the README; lower it
   further with `--max-calls`.
 - **Tracing stays off.** LangGraph can send traces to LangSmith, an outside service, when
   `LANGSMITH_TRACING` is set. Leave it unset: traces would contain feed data.
