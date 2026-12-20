@@ -1,7 +1,7 @@
 # Threat model (one page)
 
-Status: covers ingestion, normalisation, dedupe and the AWS pipeline, which is deployed and runs on
-sample data. This page will be extended when the agent and review app are added.
+Status: covers ingestion, normalisation, dedupe, the AWS pipeline (deployed, sample data only) and
+the report agent (built, run locally; not yet run with a real model). The review app comes next.
 
 ## Assets
 
@@ -17,8 +17,10 @@ sample data. This page will be extended when the agent and review app are added.
    descriptions, may be malformed, oversized or adversarial (for example, prompt-injection text).
 2. **Indicators point at hostile infrastructure.** Visiting, resolving or downloading them is
    itself a risk.
-3. **LLM output is untrusted** (planned): it will be validated against the schema and the evidence
-   set.
+3. **LLM output is untrusted.** Tool calls are checked against an allowlist in code, and drafts
+   against the schema and the group's evidence. Anything that fails gets the template finding.
+4. **Model providers see feed data.** Bedrock requests go through the AU profile (Sydney and
+   Melbourne only); Ollama runs on the local machine.
 
 ## Threats and controls
 
@@ -34,11 +36,17 @@ sample data. This page will be extended when the agent and review app are added.
 | Over-privileged function or CI role | One role per function, scoped to its own resources; a permissions boundary on every app role; the CI role can only create roles that carry it | `infra/terraform/` | Deployed |
 | Stored data exposed | S3 public access blocked, TLS-only bucket policies, encryption at rest for S3, SQS and DynamoDB | `infra/terraform/` | Deployed |
 | Fixture or licence drift (real data committed) | Synthetic fixtures. A test enforces reserved names and addresses, and SHA-256 pins detect edits | `datasets/fixtures/`, `tests/test_fixtures.py` | Done |
-| Prompt injection from feed text steering the agent | Data kept apart from instructions; tool allowlist enforced in code | agent | Planned |
-| Hallucinated or unsupported citations | Every `evidence_id` must resolve to the current retrieval set; sampled human check | validator, eval | Planned |
+| Prompt injection from feed text steering the agent | Instructions only in the system prompt; feed data only in an escaped JSON block, which feed text cannot close; the model is offered one tool; the template never copies free feed text | `agent/prompts/`, `agent/baseline.py` | Built; tested with simulated replies, adversarial eval not run |
+| Model calls a tool it should not (search, shell, network) | Only `draft_finding` is accepted, checked in code; anything else is counted and the template finding is used. No shell, browser or network tool exists | `agent/tools/toolbox.py` | Built |
+| Model output sets its own status or IDs | The draft schema forbids extra fields; the application sets IDs, the indicator and `review_status` `pending` | `agent/schemas/` | Built |
+| Hallucinated or unsupported citations | Every cited `evidence_id` must be unique and in the group's retrieved evidence, or the draft is rejected; sampled human check of claim support | `agent/schemas/validate.py`, eval | Validator built; human check planned |
+| Hidden text in a finding (bidi overrides, zero-width or control characters) | Rejected in every model-written statement | `agent/schemas/finding.py` | Built |
+| A retried job duplicating findings or repeating paid calls | Stable job and finding IDs; write-once queue files; queued groups are skipped before drafting | `agent/graph/` | Built |
 | Live indicators rendered as clickable links | Inert rendering in every output | API, UI, export | Planned |
 | Runaway cost | Account-wide AWS Budget emails at USD 5, 10 and 20 actual and a forecast over 20 (alerts, not a stop); 2 runs a day; queue concurrency capped at 2; no public endpoints | `infra/terraform/` | Deployed |
-| Runaway LLM cost | Token and call budget per run | agent | Planned |
-| Auto-publication or auto-blocking | Human approval required; no blocking action exists | review flow | Planned |
+| Runaway LLM cost | Per run: at most 20 calls, 16,000 input and 2,048 output tokens per call, 60,000 tokens in total, checked before each call; no schedule calls the model | `agent/graph/budget.py` | Built |
+| Feed data sent outside Australia | Bedrock AU profile only; the global profile is not used | `agent/providers.py` | Built; not yet called |
+| Feed data sent to a tracing service | LangGraph's LangSmith tracing stays off; it starts only if `LANGSMITH_TRACING` is set | runbook | Documented |
+| Auto-publication or auto-blocking | Every finding is queued as `pending`; no approve, publish or block path exists yet | review flow | Approval step planned |
 | Leaked AWS credentials | No secrets in the repo. CI uses short-lived OIDC sessions, trusted only for this repository's `aws` environment. The budget email lives in git-ignored tfvars | `.github/workflows/`, bootstrap | Deployed |
 | Leaked abuse.ch Auth-Key | Kept in Secrets Manager, never in code or logs | infra | Planned |
