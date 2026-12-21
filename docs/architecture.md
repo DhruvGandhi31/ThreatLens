@@ -194,6 +194,13 @@ once correlation is added.
   their provenance. Approve is disabled while a cited record does not resolve. Text from feeds, the
   model or the reviewer is rendered as React text, never as HTML or a link. A test renders hostile
   tags and statements and checks the markup.
+- **Screen design.** Each kind of statement is set differently: observed facts on a solid rule,
+  inferences in italics on a dashed rule, limitations smaller and quieter. The decision bar stays
+  at the bottom of the screen while the finding and its records are read. The font is Atkinson
+  Hyperlegible Next with its Mono for hostnames, hashes and IDs, chosen because it keeps
+  look-alike characters apart. Both are bundled from npm (`@fontsource-variable`, OFL licence),
+  because the Content-Security-Policy allows no font from another origin. Text colours meet WCAG
+  AA contrast on every surface; the ratios are noted in `web/src/styles.css`.
 
 ### Evaluation harness (`evals/`)
 

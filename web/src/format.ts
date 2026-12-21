@@ -9,3 +9,15 @@ export function utc(iso: string): string {
 export function words(code: string): string {
   return code.replaceAll("_", " ");
 }
+
+/** "command_and_control" as "Command and control". */
+export function sentence(code: string): string {
+  const text = words(code);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export const STATUS_LABEL = {
+  pending: "Waiting for review",
+  approved: "Approved",
+  rejected: "Rejected",
+} as const;
