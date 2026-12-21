@@ -1,239 +1,561 @@
+/*
+ * ThreatLens review screen.
+ *
+ * One idea carries the design: each kind of statement is set differently. Observed facts sit on a
+ * solid rule, the drafter's inferences are italic on a dashed rule, and limitations read as quiet
+ * margin notes. Everything else stays plain.
+ *
+ * Atkinson Hyperlegible is used throughout because it keeps look-alike characters (l 1 I, 0 O)
+ * apart, which matters when reading hostnames and hashes. The fonts are bundled, because the
+ * Content-Security-Policy allows nothing from other origins.
+ *
+ * Every text colour meets WCAG AA (4.5:1) on every surface it sits on; ratios are noted below.
+ */
+
 :root {
   color-scheme: dark;
 
-  --bg: #111827;
-  --surface: #1f2937;
-  --surface-hover: #374151;
+  --night: #171c24; /* page */
+  --hover: #1c222b; /* queue item under the pointer */
+  --desk: #202733; /* the finding under review */
+  --raised: #2a3341; /* decision bar */
+  --rule: #3a4556; /* structural dividers only */
 
-  --border: #475569;
+  --ink: #e8edf3; /* 10.8:1 or more on every surface */
+  --graphite: #a9b4c2; /* secondary text and the statement rules: 6.1:1 or more */
+  --control: #8593a5; /* input and disabled-button borders: 4.1:1 or more */
+  --link: #93c5fd; /* links and the focus ring: 7.1:1 or more */
 
-  --text: #f9fafb;
-  --muted: #cbd5e1;
+  --pending: #e0a43a; /* 5.8:1 or more */
+  --approved: #3fb873; /* 5.0:1 or more */
+  --rejected: #f07a6e; /* 4.7:1 or more */
+  --approve-fill: #15803d; /* white text 5.0:1; hover 7.1:1 */
+  --approve-fill-hover: #166534;
+  --reject-fill: #b91c1c; /* white text 6.5:1; hover 8.3:1 */
+  --reject-fill-hover: #991b1b;
 
-  /* White text on these meets WCAG AA: 5.0:1 and 6.5:1 (hover 7.1:1 and 8.3:1). */
-  --approve: #15803d;
-  --approve-hover: #166534;
+  --sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --mono: "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
 
-  --reject: #b91c1c;
-  --reject-hover: #991b1b;
+  /* Type scale in px: 12, 14, 16, 21, 24. */
+  --size-xs: 0.75rem;
+  --size-s: 0.875rem;
+  --size-m: 1rem;
+  --size-l: 1.3125rem;
+  --size-xl: 1.5rem;
 
-  --warn: #fbbf24;
-
-  font-family: system-ui, sans-serif;
-  line-height: 1.45;
-  color: var(--text);
-  background: var(--bg);
+  font-family: var(--sans);
+  font-size: 100%;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--night);
 }
 
-body {
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+h3,
+p,
+ul,
+dl,
+dd {
   margin: 0;
 }
+
+code,
+.mono {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* Page frame: on small screens the page scrolls; from 64rem the queue and the finding scroll
+   side by side under a fixed masthead. */
 
 .app {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  min-height: 100vh;
 }
 
-header {
-  padding: 0.75rem 1.25rem;
-  border-bottom: 1px solid var(--border);
-}
-
-header h1 {
-  margin: 0;
-  font-size: 1.25rem;
-}
-
-header p {
-  margin: 0.25rem 0 0;
-}
-
-main {
+.masthead {
   display: grid;
-  grid-template-columns: minmax(16rem, 22rem) 1fr;
+  gap: 0.25rem 2rem;
+  padding: 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.masthead h1 {
+  font-size: var(--size-l);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.masthead-count,
+.masthead-caution,
+.masthead-downloads {
+  font-size: var(--size-s);
+}
+
+.masthead-count,
+.masthead-caution {
+  color: var(--graphite);
+}
+
+.alert {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--rejected);
+  color: var(--rejected);
+  background: var(--desk);
+}
+
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
-  min-height: 0;
 }
 
-code,
-.indicator {
-  font-family: ui-monospace, monospace;
-  overflow-wrap: anywhere;
+.desk-placeholder {
+  padding: 2rem 1rem;
+  color: var(--graphite);
 }
 
-.list {
+/* Queue: the colour bar and the first word both give the status. */
+
+.queue {
+  max-height: 40vh;
   overflow-y: auto;
-  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--rule);
+}
+
+.queue-empty {
+  padding: 1rem;
+  font-size: var(--size-s);
+  color: var(--graphite);
 }
 
 .item {
-  display: block;
+  display: grid;
+  gap: 0.25rem;
   width: 100%;
-  padding: 0.6rem 1rem;
+  padding: 0.75rem 1rem 0.75rem 0.875rem;
   border: 0;
-  border-bottom: 1px solid var(--border);
-  background: none;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--rule);
   color: inherit;
+  background: none;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.item.current {
-  background: var(--surface-hover);
+.item:hover {
+  background: var(--hover);
 }
 
-.item .tags {
-  display: block;
-  font-size: 0.85rem;
-  color: var(--muted);
+/* The open finding: the desk surface plus a bar on the edge facing it (14.5:1). */
+.item[aria-current="true"] {
+  background: var(--desk);
+  box-shadow: inset -3px 0 0 var(--ink);
 }
 
-.status {
-  font-weight: 600;
+.item.pending {
+  border-left-color: var(--pending);
 }
 
-.finding {
+.item.approved {
+  border-left-color: var(--approved);
+}
+
+.item.rejected {
+  border-left-color: var(--rejected);
+}
+
+.item-indicator {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: var(--size-s);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.item-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  font-size: var(--size-xs);
+  color: var(--graphite);
+}
+
+/* Pending is the usual state, so its word stays quiet; the decided states take their colour. */
+.item-status {
+  font-weight: 700;
+}
+
+.item.approved .item-status {
+  color: var(--approved);
+}
+
+.item.rejected .item-status {
+  color: var(--rejected);
+}
+
+/* The finding: claims on the desk surface, cited records beside them, the decision bar last. */
+
+.finding-body {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.5rem;
-  padding: 1rem 1.25rem;
-  overflow-y: auto;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.finding h2 {
-  margin-top: 0;
-  font-size: 1.1rem;
+.claims {
+  padding: 1.5rem 1rem 2rem;
+  background: var(--desk);
 }
 
-.meta,
-.muted {
-  color: var(--muted);
+.claims-head {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--rule);
 }
 
-.warning {
-  color: var(--warn);
-}
-
-.status.approved {
-  color: #4ade80;
-}
-
-.status.rejected {
-  color: #f87171;
-}
-
-.placeholder {
-  padding: 1.25rem;
-}
-
-.record {
-  margin-bottom: 1rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-
-.record h4 {
-  margin: 0 0 0.4rem;
-}
-
-.record dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.15rem 0.75rem;
-  margin: 0;
-  font-size: 0.9rem;
-}
-
-.record dd {
-  margin: 0;
+.finding-indicator {
+  font-family: var(--mono);
+  font-size: var(--size-xl);
+  font-weight: 500;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
+.finding-meta {
+  margin-top: 0.5rem;
+  max-width: 36rem;
+  color: var(--graphite);
+}
+
+.statements + .statements {
+  margin-top: 1.75rem;
+}
+
+.statements-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+  margin-bottom: 0.625rem;
+}
+
+.statements h3 {
+  font-size: var(--size-m);
+  font-weight: 700;
+}
+
+.statements-hint,
+.statements-none {
+  font-size: var(--size-s);
+  color: var(--graphite);
+}
+
+.statements ul {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0;
+  list-style: none;
+}
+
+.statements li {
+  max-width: 36rem;
+  padding-left: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.fact li {
+  border-left: 2px solid var(--graphite);
+}
+
+.inference li {
+  border-left: 2px dashed var(--graphite);
+  font-style: italic;
+}
+
+.limitation ul {
+  gap: 0.375rem;
+}
+
+.limitation li {
+  padding-left: calc(0.875rem + 2px);
+  font-size: var(--size-s);
+  color: var(--graphite);
+}
+
+.records {
+  padding: 1.5rem 1rem 2rem;
+}
+
+.records > h3 {
+  margin-bottom: 0.75rem;
+  font-size: var(--size-m);
+  font-weight: 700;
+}
+
+.unresolved {
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.875rem;
+  border-left: 3px solid var(--pending);
+  color: var(--pending);
+  background: var(--desk);
+}
+
+.unresolved ul {
+  padding-left: 1.25rem;
+}
+
+.record {
+  padding: 1rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.record-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.625rem;
+}
+
+.record-id,
+.record-source {
+  font-size: var(--size-s);
+}
+
+.record-source {
+  color: var(--graphite);
+}
+
+.record-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: var(--size-s);
+}
+
+.record-fields dt {
+  color: var(--graphite);
+}
+
+.record-fields dd {
+  margin-bottom: 0.375rem;
+  overflow-wrap: anywhere;
+}
+
+.record-fields .none {
+  color: var(--graphite);
+}
+
+.record-provenance {
+  margin-top: 0.75rem;
+}
+
+/* Decision bar: stays at the bottom of the screen while the finding and its records are read. */
+
 .decision {
-  margin-top: 1.25rem;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.625rem 1rem;
+  border-top: 1px solid var(--control);
+  background: var(--raised);
 }
 
-.decision.approved {
-  border-color: var(--approve);
+.decision-note {
+  display: grid;
+  gap: 0.25rem;
+  font-size: var(--size-s);
+  color: var(--graphite);
 }
 
-.decision.rejected {
-  border-color: var(--reject);
-}
-
-.decision input {
-  display: block;
+.decision-note input {
   width: 100%;
-  margin-top: 0.35rem;
-  padding: 0.55rem 0.65rem;
-  box-sizing: border-box;
-
-  background: var(--surface);
-  color: var(--text);
-
-  border: 1px solid #64748b;
-  border-radius: 5px;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--control);
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--night);
   font: inherit;
+  font-size: var(--size-m);
 }
 
-.decision input:focus {
-  outline: 2px solid #60a5fa;
-  outline-offset: 2px;
-  border-color: #60a5fa;
-}
-
-.decision label {
-  display: block;
-  color: var(--text);
-}
 .buttons {
   display: flex;
-  gap: 0.6rem;
-  margin-top: 0.9rem;
+  gap: 0.5rem;
 }
 
 .buttons button {
-  padding: 0.55rem 1.2rem;
+  flex: 1;
+  padding: 0.5rem 1.25rem;
   border: 1px solid transparent;
-  border-radius: 5px;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+  border-radius: 4px;
   color: #ffffff;
-  transition: background 0.15s ease;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .approve {
-  background: var(--approve);
+  background: var(--approve-fill);
 }
 
 .approve:hover:not(:disabled) {
-  background: var(--approve-hover);
+  background: var(--approve-fill-hover);
 }
 
 .reject {
-  background: var(--reject);
+  background: var(--reject-fill);
 }
 
 .reject:hover:not(:disabled) {
-  background: var(--reject-hover);
+  background: var(--reject-fill-hover);
 }
 
-/* Greyed but still legible (6.9:1); the cursor and the note below say why it is disabled. */
 .buttons button:disabled {
-  background: var(--surface-hover);
-  color: var(--muted);
-  border-color: #64748b;
+  border-color: var(--control);
+  color: var(--graphite);
+  background: var(--raised);
   cursor: not-allowed;
 }
 
-.buttons button:focus-visible {
-  outline: 3px solid #93c5fd;
-  outline-offset: 3px;
+.decision-help {
+  font-size: var(--size-s);
+  color: var(--graphite);
+}
+
+.decision-blocked {
+  color: var(--pending);
+}
+
+.decided {
+  display: block;
+  border-top-width: 3px;
+}
+
+.decided.approved {
+  border-top-color: var(--approved);
+}
+
+.decided.rejected {
+  border-top-color: var(--rejected);
+}
+
+.verdict {
+  font-weight: 700;
+}
+
+.decided.approved .verdict {
+  color: var(--approved);
+}
+
+.decided.rejected .verdict {
+  color: var(--rejected);
+}
+
+.verdict-note {
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+/* From 64rem: masthead on one line, queue beside the finding, each scrolling on its own. */
+
+@media (min-width: 64rem) {
+  .app {
+    height: 100vh;
+  }
+
+  .masthead {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    padding: 1rem 1.5rem;
+  }
+
+  .masthead-downloads {
+    justify-self: end;
+  }
+
+  .desk {
+    grid-template-columns: 19rem minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .queue {
+    max-height: none;
+    border-right: 1px solid var(--rule);
+    border-bottom: 0;
+  }
+
+  .finding,
+  .desk-placeholder {
+    overflow-y: auto;
+  }
+
+  .claims {
+    padding: 1.75rem 2rem 2.5rem;
+  }
+
+  .records {
+    padding: 1.75rem 1.5rem 2.5rem;
+  }
+
+  .record-fields {
+    grid-template-columns: 9rem minmax(0, 1fr);
+    gap: 0.25rem 1rem;
+  }
+
+  .record-fields dd {
+    margin-bottom: 0;
+  }
+
+  .decision {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.75rem 1rem;
+    padding: 1rem 2rem;
+  }
+
+  .decision-note input {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .buttons button {
+    flex: none;
+  }
+
+  .decision-help {
+    grid-column: 1 / -1;
+  }
+}
+
+/* From 80rem: the claims and the cited records side by side. */
+
+@media (min-width: 80rem) {
+  .finding-body {
+    grid-template-columns: minmax(0, 38rem) minmax(24rem, 1fr);
+  }
 }
