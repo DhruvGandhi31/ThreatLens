@@ -33,6 +33,22 @@ def test_statements_are_trimmed():
 
 
 @pytest.mark.parametrize(
+    ("written", "stored"),
+    [
+        ("-  ThreatFox lists", "ThreatFox lists"),
+        ("+ThreatFox lists", "ThreatFox lists"),
+        ("-URLhaus lists", "URLhaus lists"),
+        ("* URLhaus lists", "URLhaus lists"),
+        ("URLhaus lists - twice", "URLhaus lists - twice"),
+        ("**URLhaus** lists", "**URLhaus** lists"),
+    ],
+)
+def test_one_leading_list_marker_is_dropped(written, stored):
+    draft = validate_draft(draft_arguments([EV_A], observed_facts=[written]), RETRIEVED)
+    assert draft.observed_facts == (stored,)
+
+
+@pytest.mark.parametrize(
     "overrides",
     [
         {"review_status": "approved"},  # the model may not set review fields
@@ -44,6 +60,7 @@ def test_statements_are_trimmed():
         {"observed_facts": []},
         {"limitations": []},
         {"observed_facts": ["x" * 501]},
+        {"observed_facts": ["- "]},  # nothing left once the marker is dropped
         {"observed_facts": [f"Benign{RIGHT_TO_LEFT_OVERRIDE}gnp.exe"]},
         {"inferences": ["line one\nline two"]},
         {"observed_facts": ["fact"] * 11},

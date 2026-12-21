@@ -56,7 +56,7 @@ def render_group(group: IndicatorGroup) -> str:
 
 
 def _record(item: Evidence) -> dict[str, object]:
-    return {
+    record: dict[str, object] = {
         "evidence_id": item.evidence_id,
         "source": item.source,
         "indicator_type": str(item.indicator_type),
@@ -64,10 +64,13 @@ def _record(item: Evidence) -> dict[str, object]:
         "port": item.port,
         "threat_type": item.threat_type,
         "malware": item.malware,
-        "status_at_retrieval": item.status,
         "feed_confidence": item.confidence,
         "tags": list(item.tags),
         "observed_at": item.observed_at.isoformat(),
         "retrieved_at": item.retrieved_at.isoformat(),
         "synthetic": item.synthetic,
     }
+    # Only URLhaus reports a status; an empty one invites the model to read meaning into it.
+    if item.status is not None:
+        record["status_at_retrieval"] = item.status
+    return record

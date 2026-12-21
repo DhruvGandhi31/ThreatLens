@@ -6,10 +6,18 @@ finding starts as "pending": nothing here approves or publishes anything.
 """
 
 import hashlib
+import re
 import unicodedata
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
 
 Category = Literal[
     "malware_distribution",
@@ -36,9 +44,22 @@ def _visible(text: str) -> str:
     return text
 
 
+# Models sometimes start a statement with a list marker ("- ", "+"). One is dropped; "**" is kept.
+_LIST_MARKER = re.compile(r"[-+*](?![-+*])\s*")
+
+
+def _without_list_marker(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    marker = _LIST_MARKER.match(text)
+    return text[marker.end() :] if marker else text
+
+
 Statement = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_STATEMENT_LENGTH),
+    BeforeValidator(_without_list_marker),
     AfterValidator(_visible),
 ]
 EvidenceId = Annotated[str, StringConstraints(pattern=rf"^ev_[0-9a-f]{{{ID_HEX_LENGTH}}}$")]

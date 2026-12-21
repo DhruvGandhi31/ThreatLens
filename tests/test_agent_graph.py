@@ -174,12 +174,13 @@ def test_feed_text_cannot_close_the_evidence_block():
     assert json.loads(body)["records"][0]["tags"] == list(hostile.tags)
 
 
-def test_status_is_labelled_with_the_time_it_applies_to():
-    item = make_evidence(status="online")
+@pytest.mark.parametrize("status", ["online", None])
+def test_status_is_labelled_with_its_time_and_left_out_when_missing(status):
+    item = make_evidence(status=status)
     body = render_group(correlate([item])[0]).removeprefix("<evidence>\n")
     record = json.loads(body.removesuffix("\n</evidence>"))["records"][0]
-    assert record["status_at_retrieval"] == "online"
-    assert "status" not in record
+    shown = {key: value for key, value in record.items() if key.startswith("status")}
+    assert shown == ({} if status is None else {"status_at_retrieval": status})
     assert "status_at_retrieval" in SYSTEM_PROMPT
 
 

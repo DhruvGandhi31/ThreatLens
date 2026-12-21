@@ -124,7 +124,9 @@ once correlation is added.
   fields (evidence ID, source, type, value, port, threat type, malware, status, feed confidence,
   tags, times, synthetic flag); reporter names and raw values are left out. The status goes in as
   `status_at_retrieval`, and the prompt says it applies when the feed was downloaded, not when the
-  indicator was listed: in the first model runs it was misread that way (see evaluation.md).
+  indicator was listed: in the first model runs it was misread that way (see evaluation.md). It is
+  left out when the source gives none (ThreatFox never does), because the model read meaning into
+  the empty field.
 - **Model call (Bedrock).** `bedrock-runtime` in ap-southeast-2 with `au.anthropic.claude-sonnet-5-5`,
   `strict: true` on the tool, `tool_choice` `auto` with parallel tool use off, `max_tokens` from
   the budget, and for Sonnet 5.5 only, thinking `between_tools` (no up-front thinking) and effort
@@ -135,7 +137,8 @@ once correlation is added.
   `num_predict` from the budget.
 - **Validate.** Any tool call other than `draft_finding` is counted as unauthorised and rejected. A
   draft must match `FindingDraft` exactly: no extra fields, so it cannot set `review_status` or IDs;
-  1–10 statements per list, each at most 500 characters with no control or invisible characters; and
+  1–10 statements per list, each at most 500 characters with no control or invisible characters
+  (one leading `-`, `+` or `*` list marker is dropped first); and
   1–50 cited IDs. Every cited ID must be unique and belong to that group's retrieved evidence. A
   rejected draft, a refusal, a cut-off reply, a provider error or a budget stop gives the group the
   baseline finding, with the reason in `fallback_reason`.

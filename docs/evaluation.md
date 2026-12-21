@@ -152,6 +152,19 @@ DynamoDB itself. The smoke test below checked the conditional writes against the
   - `dl.payload-host.example` went from `high` to `medium`, so all 11 confidences now match the
     template. Two statements begin with a stray `+` or `-`.
   - Checked for the known error types and every statement about status, not statement by statement.
+- **Run 4, after two follow-ups** (2026-12-21 13:02–13:04 UTC, same command):
+  `status_at_retrieval` is left out when the source gives none, and one leading list marker is
+  dropped from each statement. 11 of 11 model findings, no fallbacks; 15,307 input and 6,117 output
+  tokens; USD 0.1514 at list price; p50 5,485 ms, maximum 7,843 ms.
+  - No status-timing errors, as in run 3.
+  - Statements about the missing status in ThreatFox-only findings: 3, all limitations saying the
+    state cannot be assessed, against 9 in run 3, one of them unsupported.
+  - No stored statement starts with a list marker. The run cannot show whether the model still
+    wrote any, because they are dropped before the finding is stored.
+  - Category and evidence were the same in all four runs. `dl.payload-host.example` was `high`
+    again (runs 1–4: high, high, medium, high); the other 10 confidences matched the template in
+    all four runs.
+  - Checked for the known error types and every statement about status, not statement by statement.
 
 ## AWS deployment (synthetic data)
 
