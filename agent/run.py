@@ -18,7 +18,7 @@ from agent.tools import DynamoIndex, EvidenceIndex, MemoryIndex, Toolbox, Window
 DEFAULT_TABLE = "threatlens-evidence"
 
 
-def _index(kind: str) -> EvidenceIndex:
+def evidence_index(kind: str) -> EvidenceIndex:
     if kind == "fixtures":
         return MemoryIndex(fixture_evidence())
     import boto3  # only needed for the deployed table
@@ -30,7 +30,7 @@ def _index(kind: str) -> EvidenceIndex:
     return DynamoIndex(table)
 
 
-def _provider(kind: str) -> Provider | None:
+def model_provider(kind: str) -> Provider | None:
     if kind == "bedrock":
         return BedrockProvider.from_env()
     if kind == "ollama":
@@ -49,8 +49,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     summary = run_job(
         Window.day(args.day),
-        Toolbox(_index(args.evidence)),
-        _provider(args.provider),
+        Toolbox(evidence_index(args.evidence)),
+        model_provider(args.provider),
         Budget(BudgetLimits(max_calls=args.max_calls)),
         ReviewQueue(args.queue_dir),
     )

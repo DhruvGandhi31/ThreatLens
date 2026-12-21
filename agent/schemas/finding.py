@@ -38,7 +38,7 @@ ID_HEX_LENGTH = 24
 _HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs"})
 
 
-def _visible(text: str) -> str:
+def visible(text: str) -> str:
     if any(unicodedata.category(ch) in _HIDDEN_CATEGORIES for ch in text):
         raise ValueError("statement contains control or invisible characters")
     return text
@@ -60,11 +60,14 @@ Statement = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_STATEMENT_LENGTH),
     BeforeValidator(_without_list_marker),
-    AfterValidator(_visible),
+    AfterValidator(visible),
 ]
+JOB_ID_PATTERN = r"^job-\d{8}T\d{6}Z-\d{8}T\d{6}Z$"
+FINDING_ID_PATTERN = rf"^finding-[0-9a-f]{{{ID_HEX_LENGTH}}}$"
+
 EvidenceId = Annotated[str, StringConstraints(pattern=rf"^ev_[0-9a-f]{{{ID_HEX_LENGTH}}}$")]
-JobId = Annotated[str, StringConstraints(pattern=r"^job-\d{8}T\d{6}Z-\d{8}T\d{6}Z$")]
-FindingId = Annotated[str, StringConstraints(pattern=rf"^finding-[0-9a-f]{{{ID_HEX_LENGTH}}}$")]
+JobId = Annotated[str, StringConstraints(pattern=JOB_ID_PATTERN)]
+FindingId = Annotated[str, StringConstraints(pattern=FINDING_ID_PATTERN)]
 
 
 class FindingDraft(BaseModel):

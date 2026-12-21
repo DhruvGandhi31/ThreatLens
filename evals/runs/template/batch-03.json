@@ -1,0 +1,16 @@
+{
+  "job_id": "job-20261120T000000Z-20261121T000000Z",
+  "provider": "baseline",
+  "evidence": 31,
+  "groups": 20,
+  "already_queued": 0,
+  "queued": 20,
+  "drafted_by_model": 0,
+  "drafted_by_baseline": 20,
+  "fallback_reasons": {},
+  "unauthorised_tool_calls": 0,
+  "model_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "calls": []
+}

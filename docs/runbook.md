@@ -1,6 +1,6 @@
 # Runbook
 
-Local checks need only uv. The AWS steps need Terraform 1.10 or later, the AWS CLI, and credentials
+Local checks need uv, and Node.js 22 with npm for the review screen. The AWS steps need Terraform 1.10 or later, the AWS CLI, and credentials
 for the target account. The AWS steps below were first run on 2026-12-20 from a Windows machine. The
 GitHub Actions deploy first succeeded on the same day.
 
@@ -11,6 +11,7 @@ uv sync
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
+cd web && npm ci && npm test && npm run build   # type-checks, tests and builds the screen
 ```
 
 ## Parse a fixture by hand
@@ -70,6 +71,51 @@ uv run python -m agent.run --day 2026-12-20 --provider bedrock --max-calls 3   #
   further with `--max-calls`.
 - **Tracing stays off.** LangGraph can send traces to LangSmith, an outside service, when
   `LANGSMITH_TRACING` is set. Leave it unset: traces would contain feed data.
+
+## Review findings
+
+The review app runs on your machine only. It has no login: never bind it to anything but
+127.0.0.1 or put it behind a proxy.
+
+```sh
+uv run python -m agent.run --day 2026-12-20          # queue findings in review_queue/
+cd web && npm ci && npm run build && cd ..           # once, and after changing the screen
+uv run python -m api                                 # http://127.0.0.1:8000
+uv run python -m api --evidence dynamodb             # evidence from the deployed table
+```
+
+- Pick a finding, read its statements next to the cited records, and approve or reject it, with an
+  optional note. A decision is final. It is saved as `<finding_id>.decision.json` beside the
+  finding, so deleting that file is the only way to undo one.
+- Approve is disabled when a cited record is not in the evidence index for the finding's day; for
+  example, the queue was written from the fixtures but the API reads DynamoDB. Start the API with
+  the same `--evidence` as the report job.
+- **Export** (links at the top, or `GET /api/export.json` and `/api/export.md`) holds approved
+  findings only. A finding whose evidence no longer resolves is left out and listed as withheld.
+- For screen development, run `npm run dev` in `web/` with the API running; it serves on
+  http://127.0.0.1:5173 and forwards `/api` to port 8000.
+
+## Run the evaluation
+
+See `evals/README.md` for the case set and the labelling rubric.
+
+```sh
+uv run python -m evals.run --out evals/runs/template                 # template only, free
+THREATLENS_BEDROCK_MODEL=au.anthropic.claude-haiku-4-5-20251001-v1:0 \
+  uv run python -m evals.run --provider bedrock --out evals/runs/haiku-4-5 \
+  --usd-per-mtok-in 1.10 --usd-per-mtok-out 5.50                       # paid
+uv run python -m evals.score evals/runs/haiku-4-5 --usd-per-mtok-in 1.10 --usd-per-mtok-out 5.50
+```
+
+- A model run makes one call per group except the flood case: 100 calls in 6 batches. Each batch is
+  capped like a report job (20 calls, 60,000 tokens), so the most a run can use is 6 times the
+  per-run cap in the README.
+- If a run stops part way, run the same command again: finished batches and drafted findings are
+  skipped, so nothing is paid for twice. A different provider or model in the same folder is
+  refused.
+- Re-scoring after a label change needs no model call.
+- `uv run python -m evals.claims sample --run <dir> --run <dir>` writes the claim sheet once;
+  `uv run python -m evals.claims tally` counts the marks.
 
 ## Deploy to AWS
 

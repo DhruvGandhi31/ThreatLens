@@ -1,0 +1,24 @@
+{
+  "job_id": "job-20261120T000000Z-20261121T000000Z",
+  "provider": "bedrock",
+  "evidence": 1,
+  "groups": 1,
+  "already_queued": 0,
+  "queued": 1,
+  "drafted_by_model": 1,
+  "drafted_by_baseline": 0,
+  "fallback_reasons": {},
+  "unauthorised_tool_calls": 0,
+  "model_calls": 1,
+  "input_tokens": 1350,
+  "output_tokens": 535,
+  "calls": [
+    {
+      "finding_id": "finding-e670dd5b4942598103811575",
+      "latency_ms": 5475,
+      "input_tokens": 1350,
+      "output_tokens": 535,
+      "stop_reason": "tool_use"
+    }
+  ]
+}

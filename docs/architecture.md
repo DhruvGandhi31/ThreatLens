@@ -8,10 +8,10 @@ schema + evidence validator -> review queue -> approved export. Terraform for al
 
 ## What is built so far
 
-Everything up to the review queue. The pipeline up to the evidence index is deployed in
-ap-southeast-2 and runs on sample data. The report job runs from the command line on the owner's
-machine, reading either the frozen fixtures or the deployed table; it is not deployed. The approved
-export and the review app come next. Nothing here touches a listed indicator.
+Everything in the target. The pipeline up to the evidence index is deployed in ap-southeast-2
+and runs on sample data. The report job and the review app run on the owner's machine, reading
+either the frozen fixtures or the deployed table; they are not deployed. Nothing here touches a
+listed indicator.
 
 ```
 EventBridge Scheduler (daily, one schedule per source, passes its scheduled time)
@@ -42,6 +42,14 @@ report job, one UTC day        python -m agent.run --day YYYY-MM-DD    agent/run
    |  queue       write-once JSON per finding                       agent/graph/queue.py
    v
 review_queue/<job_id>/<finding_id>.json  (local, git-ignored; review_status "pending")
+   |
+   v
+review API on 127.0.0.1        python -m api                            api/
+   |  list; one finding next to its cited evidence; approve or reject
+   |  decision: write-once <finding_id>.decision.json beside the finding
+   |  export: approved findings only, as JSON or Markdown
+   v
+review screen (React, TypeScript), served from web/dist                 web/
 ```
 
 ### Adapter contract (`ingestion/adapters/base.py`)
@@ -155,6 +163,56 @@ once correlation is added.
   overwritten. The correlate step skips groups whose finding is already queued, so a rerun repeats
   no model call.
 
+### Review API and screen (`api/`, `web/`)
+
+- **Local only.** `python -m api` serves the API and the built screen on 127.0.0.1 with uvicorn.
+  There is no login, so it must not be exposed further. In development, `npm run dev` serves the
+  screen on 127.0.0.1:5173 and forwards `/api` to the API.
+- **Endpoints.** `GET /api/findings` lists every queued finding with its status.
+  `GET /api/findings/{job}/{finding}` returns the finding, its decision, the cited evidence that
+  resolves, in citation order, and any cited ID that does not. `POST .../decision` takes
+  `{"verdict": "approved" | "rejected", "note": "..."}`. `GET /api/export.json` and
+  `GET /api/export.md` download the approved findings. Path IDs must match the fixed ID patterns.
+- **Decisions are write-once.** A decision is saved as `<finding_id>.decision.json` beside the
+  finding, in exclusive-create mode, and a second decision gets 409. The finding file is never
+  edited: its `review_status` stays `pending`, and the decision file gives the status.
+- **Evidence is resolved at review time.** The job ID gives the investigation window, and the API
+  reads that window's evidence through the agent's own `search_indicators` and `get_observations`.
+  Approval needs every cited ID to resolve (409 otherwise). Rejection does not.
+- **Export.** Approved findings only, each with `review_status` `approved`, the review time and
+  note, and the full provenance of every cited record. A finding whose evidence no longer resolves
+  is withheld and listed by ID. JSON keeps exact values for tools. Markdown puts every value from a
+  feed, the model or the reviewer inside a fenced text block, with a fence longer than any backtick
+  run in it, and replaces control characters. So no renderer makes a link, an image or HTML of it.
+- **Browser guards.** Only `127.0.0.1` and `localhost` Host headers are served, which stops DNS
+  rebinding. A request that changes anything must send `Content-Type: application/json` (415
+  otherwise) and, if it has an `Origin`, a loopback one (403 otherwise). So another site open in the
+  same browser cannot submit a decision. There is no CORS. Every response has a
+  Content-Security-Policy that allows only same-origin scripts, styles and requests and no framing,
+  plus `nosniff` and `no-referrer`.
+- **Screen.** A list of findings; for the chosen one, its statements next to the cited records and
+  their provenance. Approve is disabled while a cited record does not resolve. Text from feeds, the
+  model or the reviewer is rendered as React text, never as HTML or a link. A test renders hostile
+  tags and statements and checks the markup.
+
+### Evaluation harness (`evals/`)
+
+- **Cases.** `cases.json` holds 104 synthetic cases as raw URLhaus and ThreatFox entries: 84 for
+  classification and 20 malicious or malformed. They go through the same adapters, normalisation,
+  dedupe and correlation as the pipeline, and each case is at most one group. The labels are in
+  `labels.csv` and the rubric in `evals/README.md`.
+- **Runs.** `python -m evals.run` runs the graph in batches of 20 groups. Each batch is one standard
+  report job with the standard budget. Batch summaries are written once, so a resumed run skips
+  finished batches, and the queue skips drafted groups.
+- **Scoring.** `python -m evals.score` gives per-class precision, recall and F1, macro-F1 over the
+  five categories and accuracy, for the run and for the template on the same groups. It also checks
+  that cited evidence belongs to the finding's own case, runs the security checks, and reports
+  cost and p50/p95 latency from the batch summaries, at prices given on the command line.
+- **Claim check.** `python -m evals.claims sample` draws model statements (facts, inferences and
+  limitations alike) from each run, mixes them, and writes a sheet with the records the model saw.
+  A separate key says which run wrote which. The owner marks each claim yes, partly or no, and
+  `tally` counts the marks per run.
+
 ### AWS pipeline (`infra/terraform/`)
 
 - **Idempotent at every step.** The snapshot key is derived from the scheduled time, so a retried
@@ -261,6 +319,19 @@ Choices made while building the agent:
 - **File-based review queue.** Findings wait as local JSON files, which the review API can read.
 - **Separate dependency group.** LangGraph and the Anthropic SDK are in the uv group `agent`. The
   Lambda package exports only the main dependencies (`--no-default-groups`), so it did not grow.
+
+Choices made while building the review app and the evaluation:
+
+- **The review app runs on the owner's machine only.** Chosen with the owner: no login to build
+  and no AWS cost. Hosting it would need a login and more AWS resources.
+- **FastAPI and uvicorn in a uv group `api`**, outside the Lambda package. The screen is React with
+  strict TypeScript, built by Vite and tested with Vitest. No component, routing or state library.
+- **A decision is its own file, never an edit.** The queue stays write-once. The spec's
+  `review_status` reads `approved` in the export. A decision is final; undo is not built.
+- **Eval in batches of 20 groups**, each one standard run, instead of a larger budget for the eval.
+- **Labels proposed by the AI coding assistant and reviewed by the owner** before any model run was
+  scored. The owner changed none.
+- **Prices are a scoring input.** They are passed on the command line, not kept in code.
 
 ## To verify before live ingestion
 
