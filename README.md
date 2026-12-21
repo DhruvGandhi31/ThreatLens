@@ -69,9 +69,9 @@ ThreatLens is a work in progress.
 | Grouping related indicators | Done |
 | Findings from a fixed template (no AI), with automatic citation checks | Done, runs on your machine |
 | AI-drafted findings (Claude on Amazon Bedrock, or a local model) | Built; run on the sample data with Claude Sonnet 4.6 and Haiku 4.5, stopgaps until AWS enables Sonnet 5.5 for this account |
-| Review queue | Findings wait as files on your machine |
-| Review web app and export | Planned |
-| Measured accuracy and cost | Planned |
+| Review web app: each finding next to its evidence, approve or reject | Done, runs on your machine |
+| Export of approved findings (Markdown, JSON) | Done |
+| Measured accuracy and cost | Done on 104 synthetic test cases (below) |
 
 ## Why standardising matters
 
@@ -211,11 +211,24 @@ Running the same day again queues nothing new. Other options:
 
 The settings are listed in `.env.example`.
 
+Review the findings in your browser. Building the screen once needs [Node.js](https://nodejs.org/)
+22:
+
+```sh
+cd web && npm ci && npm run build && cd ..
+uv run python -m api
+```
+
+Open <http://127.0.0.1:8000>, pick a finding, and approve or reject it next to the records it
+cites. A decision is final. The export links at the top download the approved findings as Markdown
+or JSON. The app listens only on your own machine and has no login, so do not expose it.
+
 ### Code quality checks
 
 ```sh
 uv run ruff check .            # lint
 uv run ruff format --check .   # formatting
+cd web && npm test && npm run check   # review screen: tests and strict type check
 ```
 
 Every test runs with network access blocked, so the suite also proves that ThreatLens never reaches
@@ -243,6 +256,9 @@ ThreatLens/
 │   ├── baseline.py      Fixed-template findings, without AI
 │   ├── providers.py     Claude on Amazon Bedrock, or a local model through Ollama
 │   └── run.py           Command line: draft findings for one day
+├── api/                 Review API on your machine: findings, evidence, decisions, export
+├── web/                 Review screen (React, TypeScript)
+├── evals/               Labelled test cases (synthetic), eval runs, scoring, claim-check sheet
 ├── infra/
 │   ├── build_lambda.py  Builds the deployment package for both functions
 │   └── terraform/       All AWS resources (bootstrap/ is the one-time account setup)
@@ -266,14 +282,13 @@ not allow republishing. Using the live feeds requires a free abuse.ch Auth-Key.
 
 **In use:** Python 3.12, Pydantic (data validation), idna (international domain names), LangGraph
 (drafting workflow), the Anthropic Python SDK for Claude on Amazon Bedrock, optionally Ollama for a
-local model, pytest, Ruff, uv. The tests use simulated AI replies; Claude has been called only in
+local model, FastAPI and uvicorn (review API), React with strict TypeScript, Vite and Vitest (review
+screen), pytest, Ruff, uv. The tests use simulated AI replies; Claude has been called only in
 recorded runs (see [docs/evaluation.md](docs/evaluation.md)).
 
 **Deployed (sample data only):** AWS EventBridge Scheduler, Lambda, SQS, S3 and DynamoDB, managed
 with Terraform. GitHub Actions runs the checks on every change, and deploys through OIDC (no stored
 AWS keys) when started by hand.
-
-**Planned:** FastAPI and React with TypeScript for the review app.
 
 ## Cloud resources and costs
 
@@ -339,6 +354,18 @@ so the same budget caps a run at USD 0.99), then Haiku 4.5 (USD 1.10 and 5.50, c
 sample data a run cost USD 0.15 with Sonnet 4.6 and USD 0.04 with Haiku 4.5, at list price. Bedrock
 charges are billed through AWS Marketplace and count toward the account budget below.
 
+On the 104-case synthetic evaluation set (2026-12-21, 100 AI calls per model, list prices):
+
+| Drafted by | Category score (macro-F1) | Security cases passed | Cost per finding (USD) | Wait per call, median / 95th percentile |
+|---|---|---|---|---|
+| Template (no AI) | 0.720 | 20 of 20 | 0 | none |
+| Claude Haiku 4.5 | 0.991 | 20 of 20 | 0.0036 | 2.5 s / 3.8 s |
+| Claude Sonnet 4.6 | 1.000 | 20 of 20 | 0.0132 | 5.1 s / 6.6 s |
+
+The test cases were written to the labelling rules, so these scores show the models follow the
+rules on made-up data, not how they would do on real feeds. Details, commands and caveats are in
+[docs/evaluation.md](docs/evaluation.md).
+
 ### Spending safeguards
 
 - **An AWS Budget on the whole account,** not just ThreatLens: a USD 20 monthly limit, with emails
@@ -386,14 +413,14 @@ aws iam list-roles --query "Roles[?starts_with(RoleName, 'threatlens')].RoleName
 Both should return empty lists. If you set up GitHub Actions, you can also delete the `aws`
 environment and its variables in the repository settings.
 
-Drafting findings creates nothing in AWS. Its review queue is the local `review_queue/` folder, which
-you can delete by hand.
+Drafting, reviewing and evaluating create nothing in AWS. The review queue and the decisions are in
+the local `review_queue/` folder, which you can delete by hand.
 
 ## Documentation
 
 - [Architecture and design decisions](docs/architecture.md)
 - [Threat model](docs/threat-model.md)
-- [Evaluation results](docs/evaluation.md)
+- [Evaluation results](docs/evaluation.md) and the [evaluation set](evals/README.md)
 - [Runbook](docs/runbook.md)
 - [Sample data notes](datasets/fixtures/README.md)
 

@@ -4,6 +4,7 @@
 the frozen fixtures, for tests, evals and local runs. Both are read-only.
 """
 
+import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -37,6 +38,15 @@ class Window(BaseModel):
         start = datetime.combine(day, time(), tzinfo=UTC)
         return cls(start=start, end=start + timedelta(days=1))
 
+    @classmethod
+    def from_job_id(cls, job_id: str) -> Self:
+        """The window a job ID names; the inverse of `job_id`."""
+        match = _JOB_ID.fullmatch(job_id)
+        if match is None:
+            raise ValueError("not a job ID")
+        start, end = (_parse_compact(part) for part in match.groups())
+        return cls(start=start, end=end)
+
     def contains(self, moment: datetime) -> bool:
         return self.start <= moment < self.end
 
@@ -45,8 +55,16 @@ class Window(BaseModel):
         return f"job-{_compact(self.start)}-{_compact(self.end)}"
 
 
+_COMPACT = "%Y%m%dT%H%M%SZ"
+_JOB_ID = re.compile(r"job-(\d{8}T\d{6}Z)-(\d{8}T\d{6}Z)")
+
+
 def _compact(moment: datetime) -> str:
-    return moment.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return moment.astimezone(UTC).strftime(_COMPACT)
+
+
+def _parse_compact(text: str) -> datetime:
+    return datetime.strptime(text, _COMPACT).replace(tzinfo=UTC)
 
 
 class EvidenceIndex(Protocol):

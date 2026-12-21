@@ -25,5 +25,12 @@ backend.hcl
 # Lambda package build output (infra/build_lambda.py)
 build/
 
-# Local review queue written by the report job (python -m agent.run)
+# Local review queue written by the report job (python -m agent.run), with review decisions
 review_queue/
+
+# Review screen dependencies and build output (npm ci, npm run build in web/)
+web/node_modules/
+web/dist/
+
+# Findings from eval runs (python -m evals.run); the reports and batch summaries are kept
+evals/runs/*/job-*/
