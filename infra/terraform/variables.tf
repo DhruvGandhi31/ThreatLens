@@ -10,6 +10,12 @@ variable "lambda_package" {
   default     = ""
 }
 
+variable "enable_schedule" {
+  description = "Create the ingest schedules. Off: ingest runs only when invoked by hand (see the README)."
+  type        = bool
+  default     = false
+}
+
 variable "schedule_expression" {
   description = "How often each source is ingested (EventBridge Scheduler syntax)."
   type        = string

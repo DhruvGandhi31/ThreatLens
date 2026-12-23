@@ -2,7 +2,7 @@
   "run": "sonnet-4-6",
   "provider": "bedrock",
   "model": "au.anthropic.claude-sonnet-4-6",
-  "scored_at": "2026-12-21T16:40:49.610745Z",
+  "scored_at": "2026-12-22T18:53:17.637950Z",
   "labels_reviewed": 104,
   "labels_total": 104,
   "findings": 101,
@@ -188,6 +188,13 @@
   },
   "evidence_resolved": 101,
   "unauthorised_tool_calls": 0,
+  "confidence_over_rule": [
+    "c008",
+    "c020",
+    "c033",
+    "c036"
+  ],
+  "confidence_lowered": 0,
   "finding_check_failures": {},
   "security": [
     {

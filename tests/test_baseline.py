@@ -1,6 +1,13 @@
 import pytest
 
-from agent.baseline import FEED_ONLY, SINGLE_SOURCE, SYNTHETIC, baseline_finding
+from agent.baseline import (
+    FEED_ONLY,
+    SINGLE_SOURCE,
+    SYNTHETIC,
+    baseline_finding,
+    capped_confidence,
+    confidence_cap,
+)
 from agent.tools import fixture_evidence
 from ingestion.adapters.base import IndicatorType
 from pipeline.correlate import correlate
@@ -52,6 +59,45 @@ def test_single_source_listing_is_low(groups, host, category):
     finding = baseline_finding(groups[host], JOB_ID)
     assert (finding.category, finding.confidence) == (category, "low")
     assert SINGLE_SOURCE in finding.limitations
+
+
+@pytest.mark.parametrize(
+    ("host", "cap"),
+    [
+        ("c2-relay.test", "low"),  # one source
+        ("198.51.100.23", "medium"),  # both sources, but they disagree on the role
+        ("dl.payload-host.example", "high"),  # three consistent records from both sources
+    ],
+)
+def test_confidence_cap_follows_the_prompt_rule(groups, host, cap):
+    assert confidence_cap(groups[host]) == cap
+
+
+def test_high_needs_three_records_that_all_name_the_same_known_role():
+    records = [
+        make_evidence("http://a.example/1", record_id="1"),
+        make_evidence("http://a.example/2", record_id="2"),
+        make_evidence(
+            "a.example",
+            IndicatorType.DOMAIN,
+            source="threatfox",
+            record_id="3",
+            threat_type="payload_delivery",
+        ),
+    ]
+    (group,) = correlate(records)
+    assert confidence_cap(group) == "high"
+    (group,) = correlate(records[1:])
+    assert confidence_cap(group) == "medium"  # only two records
+    (group,) = correlate([*records[:2], records[2].model_copy(update={"threat_type": None})])
+    assert confidence_cap(group) == "medium"  # one record names no threat type
+
+
+def test_capping_lowers_but_never_raises(groups):
+    single, both = groups["c2-relay.test"], groups["198.51.100.23"]
+    assert capped_confidence("high", single) == "low"
+    assert capped_confidence("high", both) == "medium"
+    assert capped_confidence("low", both) == "low"
 
 
 def test_fact_wording(groups):

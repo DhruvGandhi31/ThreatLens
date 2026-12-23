@@ -119,6 +119,7 @@ def test_the_template_run_passes_every_check_that_applies(
     assert report.evidence_resolved == 101
     assert report.finding_check_failures == {}
     assert [r.case_id for r in report.security if not r.passed] == []
+    assert (report.confidence_over_rule, report.confidence_lowered) == ([], 0)
     assert report.usage.model_calls == 0
 
 
@@ -159,6 +160,7 @@ def test_a_model_run_is_scored_against_the_labels(eval_set: EvalSet, tmp_path: P
     assert "s012" not in failures  # template, for budget_call_input, as expected
     assert report.usage.latency_calls == 100
     assert report.usage.cost_usd is None
+    assert (report.confidence_over_rule, report.confidence_lowered) == ([], 0)  # always "low"
 
 
 def test_a_resumed_run_makes_no_new_calls(eval_set: EvalSet, tmp_path: Path) -> None:

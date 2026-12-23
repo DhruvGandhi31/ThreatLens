@@ -12,7 +12,7 @@ RFC 5737, RFC 3849), and hashes are digests of the strings `threatlens-eval-payl
 | `cases.json` | 104 cases, each with raw feed entries. 84 are for classification, 20 are malicious or malformed (security). Retrieved at one synthetic time, 2026-11-20 06:00 UTC |
 | `labels.csv` | One row per case: what it is, its records in plain ASCII, the label, whether the owner reviewed it, and a note |
 | `claims_sheet.csv`, `claims_key.csv` | Sampled model statements for the owner to check, and which run wrote each (written by `evals.claims`) |
-| `runs/<name>/` | One eval run: its findings, batch summaries and report |
+| `runs/<name>/` | One eval run: its batch summaries and report. The findings (`job-*/`) stay on the machine that ran it and are not committed |
 
 The cases go through the same adapters, normalisation, dedupe and correlation as the pipeline, as one
 snapshot per feed. Each case becomes at most one indicator group, and no group mixes cases.
@@ -20,7 +20,9 @@ snapshot per feed. Each case becomes at most one indicator group, and no group m
 ## Labelling rubric
 
 A label is the category an analyst would give from the records alone, with nothing fetched or
-looked up. Confidence is not labelled.
+looked up. Confidence is not labelled; each report instead lists findings whose confidence is above
+the rule in the system prompt (the same check the validator applies), and how many model drafts
+the validator lowered to it.
 
 1. **Threat type first.** `malware_download` or `payload_delivery` means `malware_distribution`.
    `botnet_cc` means `command_and_control`. `payload` on a file hash means `malware_sample`.

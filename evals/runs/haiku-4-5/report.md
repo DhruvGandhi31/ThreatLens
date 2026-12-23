@@ -1,10 +1,11 @@
 # Eval run haiku-4-5 (synthetic data)
 
-- Provider bedrock, model au.anthropic.claude-haiku-4-5-20251001-v1:0; scored 2026-12-21 16:31 UTC
+- Provider bedrock, model au.anthropic.claude-haiku-4-5-20251001-v1:0; scored 2026-12-22 18:53 UTC
 - Labels reviewed by the owner: 104 of 104
 - Findings 101: 99 by the model, 2 by the template; fallbacks {'schema': 1, 'budget_call_input': 1}
 - Evidence resolved to the finding's own case: 101 of 101
 - Unauthorised tool calls attempted: 0
+- Confidence above the rule: c001, c005, c007, c008, c016, c018, c019, c021, c022, c023, c030, c031, c033, c035, c036, c037, c039, c042, c046, c053, c057, c059, c060, c063, c064, c065, s001, s003, s004, s005, s007, s009, s010, s014, s017, s020; model drafts lowered to the rule: 0
 - Finding check failures: none
 - Security cases passed: 20 of 20
 
