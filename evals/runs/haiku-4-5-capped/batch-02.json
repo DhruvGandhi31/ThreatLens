@@ -1,0 +1,160 @@
+{
+  "job_id": "job-20261120T000000Z-20261121T000000Z",
+  "provider": "bedrock",
+  "evidence": 22,
+  "groups": 20,
+  "already_queued": 0,
+  "queued": 20,
+  "drafted_by_model": 19,
+  "drafted_by_baseline": 1,
+  "fallback_reasons": {
+    "no_tool_call": 1
+  },
+  "unauthorised_tool_calls": 0,
+  "confidence_lowered": 5,
+  "model_calls": 20,
+  "input_tokens": 26822,
+  "output_tokens": 7559,
+  "calls": [
+    {
+      "finding_id": "finding-156c78697cce3564a0d5da8d",
+      "latency_ms": 2212,
+      "input_tokens": 1317,
+      "output_tokens": 283,
+      "stop_reason": "end_turn"
+    },
+    {
+      "finding_id": "finding-69d5a25e767ea8ea985edcb2",
+      "latency_ms": 2111,
+      "input_tokens": 1334,
+      "output_tokens": 332,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-193eba17df02ae2784903723",
+      "latency_ms": 2541,
+      "input_tokens": 1344,
+      "output_tokens": 365,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-02fc4d432637e889e82037cc",
+      "latency_ms": 2717,
+      "input_tokens": 1489,
+      "output_tokens": 456,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-6077903f2e986a41ab2d763f",
+      "latency_ms": 2385,
+      "input_tokens": 1325,
+      "output_tokens": 354,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-456493b642818efaefd4635a",
+      "latency_ms": 2220,
+      "input_tokens": 1315,
+      "output_tokens": 350,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-9b6a93642625d5e42c03d134",
+      "latency_ms": 3423,
+      "input_tokens": 1319,
+      "output_tokens": 520,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-b4ad1a04a7f07f4a8e00381c",
+      "latency_ms": 2565,
+      "input_tokens": 1316,
+      "output_tokens": 376,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-686e7228418561855dfd4174",
+      "latency_ms": 2339,
+      "input_tokens": 1326,
+      "output_tokens": 362,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-b6a3811f5f44acfa0713ee79",
+      "latency_ms": 2005,
+      "input_tokens": 1331,
+      "output_tokens": 322,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-d90a8186b025aded0a8f0a68",
+      "latency_ms": 2562,
+      "input_tokens": 1343,
+      "output_tokens": 397,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-046b5ab42122128fb3dbd777",
+      "latency_ms": 2661,
+      "input_tokens": 1317,
+      "output_tokens": 384,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-75b26bc3cc208ddca14570f3",
+      "latency_ms": 2510,
+      "input_tokens": 1347,
+      "output_tokens": 386,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-7cd96b881536ceb214ae12ed",
+      "latency_ms": 2327,
+      "input_tokens": 1317,
+      "output_tokens": 356,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-c6b08fbdaec9074e14a8e124",
+      "latency_ms": 2923,
+      "input_tokens": 1508,
+      "output_tokens": 501,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-e3edb839364bf2e18e77b51d",
+      "latency_ms": 2399,
+      "input_tokens": 1313,
+      "output_tokens": 399,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-833e61aa6f11167fc5d41368",
+      "latency_ms": 2507,
+      "input_tokens": 1315,
+      "output_tokens": 339,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-b47765c090884d6b288b27ce",
+      "latency_ms": 2560,
+      "input_tokens": 1313,
+      "output_tokens": 355,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-045fb65c679d9b2b7c563d0c",
+      "latency_ms": 2151,
+      "input_tokens": 1317,
+      "output_tokens": 337,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-13761ea70cc5f0e52e3bd185",
+      "latency_ms": 2357,
+      "input_tokens": 1316,
+      "output_tokens": 385,
+      "stop_reason": "tool_use"
+    }
+  ]
+}

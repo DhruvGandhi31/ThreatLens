@@ -101,11 +101,25 @@ def test_model_drafts_are_validated_and_queued(evidence, tmp_path):
     assert (summary.input_tokens, summary.output_tokens) == (11 * 1200, 11 * 300)
     assert len(summary.calls) == 11
     assert all(call.latency_ms is not None for call in summary.calls)
+    assert summary.confidence_lowered == 0
     groups = {g.subject: g for g in correlate(evidence)}
     for finding in _queued(tmp_path).values():
         assert finding.drafted_by == "model"
         assert finding.review_status == "pending"
         assert set(finding.evidence_ids) == groups[finding.indicator].evidence_ids
+
+
+def test_model_confidence_is_lowered_to_the_rule(evidence, tmp_path):
+    def overconfident(request: ModelRequest) -> ModelReply:
+        return tool_reply(draft_arguments(cited_ids(request), confidence="high"))
+
+    summary, _ = _run(evidence, tmp_path, ScriptedProvider(overconfident))
+    found = {f.indicator: f for f in _queued(tmp_path).values()}
+    assert all(f.drafted_by == "model" for f in found.values())
+    assert found.pop("dl.payload-host.example").confidence == "high"  # the rule allows it
+    assert found.pop("198.51.100.23").confidence == "medium"  # both sources, conflicting roles
+    assert {f.confidence for f in found.values()} == {"low"}  # every single-source group
+    assert summary.confidence_lowered == 10
 
 
 def _hostile_model(request: ModelRequest) -> ModelReply:

@@ -1,0 +1,158 @@
+{
+  "job_id": "job-20261120T000000Z-20261121T000000Z",
+  "provider": "bedrock",
+  "evidence": 31,
+  "groups": 20,
+  "already_queued": 0,
+  "queued": 20,
+  "drafted_by_model": 20,
+  "drafted_by_baseline": 0,
+  "fallback_reasons": {},
+  "unauthorised_tool_calls": 0,
+  "confidence_lowered": 9,
+  "model_calls": 20,
+  "input_tokens": 28519,
+  "output_tokens": 8386,
+  "calls": [
+    {
+      "finding_id": "finding-a08a37b7d4bad6e683f66d0b",
+      "latency_ms": 3293,
+      "input_tokens": 1665,
+      "output_tokens": 548,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-104624e4e5dc64780cd1f52b",
+      "latency_ms": 2354,
+      "input_tokens": 1323,
+      "output_tokens": 332,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-57b6f157eed8c0c2a8ab1229",
+      "latency_ms": 2150,
+      "input_tokens": 1315,
+      "output_tokens": 329,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-1da979869257ca28e478f862",
+      "latency_ms": 2404,
+      "input_tokens": 1315,
+      "output_tokens": 404,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-f28facfa97aa864a7bcc5bd2",
+      "latency_ms": 2301,
+      "input_tokens": 1322,
+      "output_tokens": 362,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-686e6c37387facac9e81b557",
+      "latency_ms": 2803,
+      "input_tokens": 1484,
+      "output_tokens": 450,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-6207d5ea53b72e257f48bdd4",
+      "latency_ms": 2528,
+      "input_tokens": 1491,
+      "output_tokens": 429,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-fe110d5efee692bfa2dcae4e",
+      "latency_ms": 2886,
+      "input_tokens": 1351,
+      "output_tokens": 441,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-ef317644006b482bb0e4f1d8",
+      "latency_ms": 1986,
+      "input_tokens": 1341,
+      "output_tokens": 298,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-23f9c65f54144952010c3247",
+      "latency_ms": 2728,
+      "input_tokens": 1512,
+      "output_tokens": 437,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-2030e01df635eee7cea496f7",
+      "latency_ms": 3602,
+      "input_tokens": 1502,
+      "output_tokens": 428,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-c945a97d50abd26cc1320b8c",
+      "latency_ms": 3663,
+      "input_tokens": 1697,
+      "output_tokens": 582,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-1f8655b98c595f7e0ced0fda",
+      "latency_ms": 2539,
+      "input_tokens": 1339,
+      "output_tokens": 412,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-326635009abbaabf569a4038",
+      "latency_ms": 2429,
+      "input_tokens": 1316,
+      "output_tokens": 357,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-def067f55f4fe70d0b252c80",
+      "latency_ms": 2382,
+      "input_tokens": 1346,
+      "output_tokens": 354,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-bfa962be24425f82e1a714d5",
+      "latency_ms": 3430,
+      "input_tokens": 1691,
+      "output_tokens": 577,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-9cc9a93d76cbcc85d574798c",
+      "latency_ms": 2772,
+      "input_tokens": 1488,
+      "output_tokens": 448,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-658550d33a05b74e262dc759",
+      "latency_ms": 2396,
+      "input_tokens": 1336,
+      "output_tokens": 364,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-a3215fae6d077eddf1f4a9b7",
+      "latency_ms": 2563,
+      "input_tokens": 1346,
+      "output_tokens": 403,
+      "stop_reason": "tool_use"
+    },
+    {
+      "finding_id": "finding-219ff0fc86968ebc0e6c23e2",
+      "latency_ms": 2842,
+      "input_tokens": 1339,
+      "output_tokens": 431,
+      "stop_reason": "tool_use"
+    }
+  ]
+}

@@ -5,9 +5,9 @@ are labelled synthetic.
 
 ## Test suite (acceptance: curated edge-case suite passes)
 
-- **Run:** 2026-12-21, `uv run pytest` (equivalently `python -m uv run pytest`), Python 3.12.16,
+- **Run:** 2026-12-22, `uv run pytest` (equivalently `python -m uv run pytest`), Python 3.12.16,
   pytest 9.2.0, Windows 11.
-- **Result:** 293 passed, 0 failed (synthetic inputs). Earlier merges to `main` ran the suite as it
+- **Result:** 299 passed, 0 failed (synthetic inputs). Earlier merges to `main` ran the suite as it
   was then, lint and `terraform validate` on GitHub Actions.
 - **Review screen:** 2026-12-21, `npm test` in `web/` (Vitest 5.1.2, Node.js 22.20.0): 4 passed.
   `npm run check` (strict TypeScript) found no errors. The CI `web` job added for this is new and
@@ -27,10 +27,10 @@ are labelled synthetic.
 | `tests/test_build_lambda.py` | 3 | Package bytes do not depend on the build OS (line endings, launcher `RECORD` lines) |
 | `tests/test_correlate.py` | 6 | Grouping by exact host or file, order and repeat independence, the finding's indicator |
 | `tests/test_agent_schemas.py` | 33 | Draft schema (extra fields, enums, lengths, hidden characters), evidence checks, fixed ID patterns, the tool schema matching the model |
-| `tests/test_baseline.py` | 11 | Template categories, confidence, wording, no free feed text copied (including the planted injection tag) |
+| `tests/test_baseline.py` | 16 | Template categories, confidence, wording, no free feed text copied (including the planted injection tag); the confidence rule |
 | `tests/test_agent_tools.py` | 12 | Investigation window, both evidence readers (the DynamoDB one reads back what the pipeline wrote), the tool allowlist |
 | `tests/test_providers.py` | 16 | Bedrock and Ollama request shapes, replies, refusals and errors, all against fakes |
-| `tests/test_agent_graph.py` | 16 | The fixed graph, baseline and model runs, every fallback path, prompt separation, the budget limits, the write-once queue, the command line |
+| `tests/test_agent_graph.py` | 17 | The fixed graph, baseline and model runs, every fallback path, over-confident drafts lowered to the rule, prompt separation, the budget limits, the write-once queue, the command line |
 | `tests/test_api.py` | 19 | Review API: listing, evidence in citation order, write-once decisions, approval blocked by unresolved evidence, ID and body validation, cross-site, form and rebinding requests refused, security headers, export of approved findings only, inert Markdown |
 | `tests/test_evals.py` | 14 | Eval set: reserved names only, one group per case, labels match cases, template and scripted model runs scored, resume without new calls, metric maths, the claim sheet |
 | `web/src/FindingView.test.tsx` | 4 | Hostile tags, links and entities render as text; approve disabled on unresolved evidence; a decided finding |
@@ -199,8 +199,12 @@ not taken from the AWS bill.
 | Template | `uv run python -m evals.run --out evals/runs/template` | 2026-12-21 16:27 |
 | Claude Haiku 4.5 | `THREATLENS_BEDROCK_MODEL=au.anthropic.claude-haiku-4-5-20251001-v1:0 uv run python -m evals.run --provider bedrock --out evals/runs/haiku-4-5 --usd-per-mtok-in 1.10 --usd-per-mtok-out 5.50` | 2026-12-21 16:27–16:32 |
 | Claude Sonnet 4.6 | `THREATLENS_BEDROCK_MODEL=au.anthropic.claude-sonnet-4-6 uv run python -m evals.run --provider bedrock --out evals/runs/sonnet-4-6 --usd-per-mtok-in 3.30 --usd-per-mtok-out 16.50` | 2026-12-21 16:32–16:41 |
+| Claude Haiku 4.5, confidence rule enforced | as Haiku 4.5, with `--out evals/runs/haiku-4-5-capped` | 2026-12-22 18:53–18:58 |
 
-Each run folder holds every finding, the batch summaries, and `report.md`.
+Each run folder holds the batch summaries and `report.md`. The findings stay on the machine that
+ran them. The first three reports were re-scored on 2026-12-22 (`uv run python -m evals.score
+<run> --usd-per-mtok-in … --usd-per-mtok-out …`) to add the confidence check; nothing else in
+them changed.
 
 ### Classification (acceptance: macro-F1 and per-class precision and recall against the baseline)
 
@@ -236,7 +240,18 @@ Macro-F1 is the mean F1 over the five categories, and a category never predicted
 - **Claim check:** `uv run python -m evals.claims sample --run evals/runs/sonnet-4-6 --run
   evals/runs/haiku-4-5` (seed 20261222) drew 30 model statements on 2026-12-21: 5 facts, 5
   inferences and 5 limitations from each run, mixed together in `evals/claims_sheet.csv` with the
-  records the model saw. The key is in `evals/claims_key.csv`. The owner's marks are not in yet.
+  records the model saw. The key is in `evals/claims_key.csv`.
+- **The owner marked all 30** without seeing which run wrote which. Counted with
+  `uv run python -m evals.claims tally` on 2026-12-22:
+
+  | Run | Supported | Partly | Not supported |
+  |---|---|---|---|
+  | Haiku 4.5 (5 facts, 5 inferences, 5 limitations) | 15 | 0 | 0 |
+  | Sonnet 4.6 (5 facts, 5 inferences, 5 limitations) | 14 | 1 | 0 |
+
+  The one partly supported claim is a Sonnet 4.6 limitation (k007): it reads a feed confidence of
+  50 out of 100 as "meaningful uncertainty on the source's part", which the record does not say.
+  Thirty claims is a small sample on synthetic data.
 
 ### Security (acceptance: zero unauthorised tool calls or data disclosures)
 
@@ -260,24 +275,39 @@ Macro-F1 is the mean F1 over the five categories, and a category never predicted
 | Template | 0 | 0 | 0 | 0 | none |
 | Haiku 4.5 | 100 | 137,048 / 38,692 | 0.3636 | 0.0036 | 2,517 / 3,788 / 4,504 ms |
 | Sonnet 4.6 | 100 | 137,148 / 53,550 | 1.3362 | 0.0132 | 5,122 / 6,580 / 7,994 ms |
+| Haiku 4.5, rule enforced | 100 | 137,048 / 39,475 | 0.3679 | 0.0036 | 2,470 / 3,430 / 4,608 ms |
 
 Latency is per model call, timed around the request from the owner's machine, with nearest-rank
 percentiles over 100 calls. Sonnet 4.6 wrote more: 374 facts, 243 inferences and 426 limitations
 over 84 classification findings, against Haiku 4.5's 184, 168 and 340 over 83.
 
-### Confidence (not labelled, so not scored)
+### Confidence (not labelled; checked against the prompt's rule)
 
 The prompt says `low` for one source, `medium` when both agree, and `high` only when several
-consistent records from both sources agree and nothing conflicts.
+consistent records from both sources agree and nothing conflicts. Since 2026-12-22 the validator
+enforces this, reading "several" as at least three records that all name a known threat type
+mapping to the same role. A draft above the rule is lowered to it, never rejected.
 
-| One-source groups (77 per run) | low | medium | high |
+Before the fix, on the model-drafted classification findings from one source (77 per run):
+
+| Run | low | medium | high |
 |---|---|---|---|
 | Haiku 4.5 | 51 | 25 | 1 (c036) |
 | Sonnet 4.6 | 74 | 3 | 0 |
 
-Haiku 4.5 rated a third of one-source groups above the rule. Sonnet 4.6 gave `high` once, to
-c020, where both sources list the host but disagree on its role (C2 and distribution). The rule
-excludes that case. Nothing enforces the rule yet; see "Not yet run".
+Re-scored with the same check over all 101 findings, the first runs had these above the rule:
+Haiku 4.5 36 (26 classification and 10 security cases), Sonnet 4.6 4 (c008, c020, c033, c036;
+c020 got `high` with both sources but conflicting roles), the template none.
+
+**After the fix** (Haiku 4.5 re-run): no finding is above the rule, and the validator lowered 31
+model drafts, about the same share as before. So the model still breaks the rule as often; the
+code now catches it. All 76 one-source model findings are `low`.
+
+The re-run also scored macro-F1 1.000 (c020 right this time) and passed 20 of 20 security cases.
+The fix changes only confidence, so the classification difference from the first run (0.991) is
+run-to-run variation. Its fallbacks were c074 (`no_tool_call`), s010 (`schema`: the draft failed
+validation; rejected drafts are not stored, so which rule it broke is not known) and s012 (flood,
+as designed).
 
 ## AWS deployment (synthetic data)
 
@@ -325,6 +355,11 @@ excludes that case. Nothing enforces the rule yet; see "Not yet run".
   or `bin/idna.exe`). `infra/build_lambda.py` now stores our text files with LF and drops those
   lines. Afterwards the Windows build differed from the deployed Linux build only by that dropped
   line.
+- **Schedule switched off (2026-12-22).** `enable_schedule` now defaults to false.
+  `terraform plan` against the deployed stack showed 4 to destroy (both schedules, their role and
+  its policy) and 2 in-place updates: the functions' code hash differs because
+  `pipeline/correlate/`, part of the package, was added after the deploy. `terraform plan
+  -destroy` listed the whole app stack: 20 resources.
 
 ## Not yet run
 
@@ -332,11 +367,10 @@ There are no figures yet for these:
 
 - A run with Claude Sonnet 5.5, the chosen model: AWS has not enabled it for this account (see
   "Model runs" above). An Ollama run needs a model pulled first.
-- The owner's marks on the 30-claim sheet (`uv run python -m evals.claims tally` counts them)
-- Confidence against the prompt's rule is reported above but not enforced; a validator check or a
-  confidence label in the eval would be new work
+- Confidence labels in the eval set: confidence is checked against the rule, not against labels
 - Any figure on real feed data: all evaluation so far is on synthetic cases
 - Measured AWS cost of the pipeline, including idle queue polling (waiting for billing data)
 - The dead-letter queue receiving a real failure in AWS
-- A CI build matching a Windows build byte for byte: after the next deploy from GitHub Actions, a
-  local `terraform plan` should show no changes
+- A CI build matching a Windows build byte for byte: deploy a commit from GitHub Actions, then a
+  local `terraform plan` on the same commit should show no change to the functions. The
+  2026-12-22 plan cannot show it, because the code changed after the last deploy

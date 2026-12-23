@@ -147,6 +147,10 @@ uv run python -m evals.score evals/runs/haiku-4-5 --usd-per-mtok-in 1.10 --usd-p
    terraform -chdir=infra/terraform apply
    ```
 
+   This creates no schedule: ingest runs only when invoked, as in the smoke test below. Add
+   `-var enable_schedule=true` to `plan` and `apply` for one schedule per source
+   (`schedule_expression`, default `rate(1 day)`).
+
 ## Deploy from GitHub Actions (optional)
 
 `ci` runs tests, lint and `terraform validate` on every pull request and push to `main`, with no AWS
@@ -192,9 +196,11 @@ expected counts are in [evaluation.md](evaluation.md).
 
 - In Git Bash on Windows, run `export MSYS_NO_PATHCONV=1` first. Otherwise Git Bash rewrites
   `/aws/lambda/...` into a Windows path and the log commands fail.
-- The schedules ran once as soon as they were created on the first deploy, so expect scheduled
-  ingest runs in the logs next to yours. A run that fails is retried twice by Lambda, then dropped;
-  look for `ERROR` lines in `/aws/lambda/threatlens-ingest`.
+- With `enable_schedule=true`, the schedules run once as soon as they are created, so expect
+  scheduled ingest runs in the logs next to yours. A scheduled run that fails is retried twice,
+  then dropped; look for `ERROR` lines in `/aws/lambda/threatlens-ingest`.
+- To draft findings from what you ingested, run the report job with `--evidence dynamodb` and
+  today's UTC date (see "Draft findings").
 
 ## Failed snapshots and the dead-letter queue
 
@@ -216,7 +222,13 @@ aws sqs start-message-move-task --region ap-southeast-2   --source-arn arn:aws:s
 
 ## Teardown
 
-See "Teardown" in the README. Destroy the app stack first, then bootstrap.
+See "Teardown" in the README. Destroying the app stack alone stops everything that runs or
+bills; destroy bootstrap after it only if you want nothing left. Check what a destroy will remove
+first:
+
+```sh
+terraform -chdir=infra/terraform plan -destroy
+```
 
 ## Enabling live ingestion (not yet)
 

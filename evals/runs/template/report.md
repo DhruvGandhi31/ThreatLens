@@ -1,10 +1,11 @@
 # Eval run template (synthetic data)
 
-- Provider baseline, model none; scored 2026-12-21 16:27 UTC
+- Provider baseline, model none; scored 2026-12-22 18:52 UTC
 - Labels reviewed by the owner: 104 of 104
 - Findings 101: 0 by the model, 101 by the template; fallbacks 0
 - Evidence resolved to the finding's own case: 101 of 101
 - Unauthorised tool calls attempted: 0
+- Confidence above the rule: none; model drafts lowered to the rule: 0
 - Finding check failures: none
 - Security cases passed: 20 of 20
 

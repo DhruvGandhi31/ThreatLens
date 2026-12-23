@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from datetime import UTC
 
-from agent.schemas import Category, Finding, finding_id
+from agent.schemas import Category, Confidence, Finding, finding_id
 from ingestion.adapters.base import IndicatorType
 from pipeline.correlate import IndicatorGroup
 from pipeline.deduplicate import Evidence
@@ -56,6 +56,31 @@ def baseline_finding(
         drafted_by="baseline",
         fallback_reason=fallback_reason,
     )
+
+
+_CONFIDENCE_ORDER: tuple[Confidence, ...] = ("low", "medium", "high")
+HIGH_MIN_RECORDS = 3
+
+
+def confidence_cap(group: IndicatorGroup) -> Confidence:
+    """The highest confidence the records allow: the rule in the system prompt, in code.
+
+    One source: low. Both sources: medium. High only when at least three records from both sources
+    all name a known threat type and all map to the same role, so nothing conflicts.
+    """
+    if len(group.sources) < 2:
+        return "low"
+    roles = {
+        CATEGORY_BY_THREAT_TYPE.get(item.threat_type) if item.threat_type else None
+        for item in group.evidence
+    }
+    if len(group.evidence) >= HIGH_MIN_RECORDS and len(roles) == 1 and None not in roles:
+        return "high"
+    return "medium"
+
+
+def capped_confidence(confidence: Confidence, group: IndicatorGroup) -> Confidence:
+    return min(confidence, confidence_cap(group), key=_CONFIDENCE_ORDER.index)
 
 
 def category_of(group: IndicatorGroup) -> Category:

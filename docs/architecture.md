@@ -8,13 +8,15 @@ schema + evidence validator -> review queue -> approved export. Terraform for al
 
 ## What is built so far
 
-Everything in the target. The pipeline up to the evidence index is deployed in ap-southeast-2
-and runs on sample data. The report job and the review app run on the owner's machine, reading
-either the frozen fixtures or the deployed table; they are not deployed. Nothing here touches a
+Everything in the target. The pipeline up to the evidence index was deployed in ap-southeast-2,
+tested on sample data, then taken down; it can be deployed again and run by hand (README). The
+report job and the review app run on the owner's machine, reading either the frozen fixtures or
+the deployed table; they are not deployed. Nothing here touches a
 listed indicator.
 
 ```
-EventBridge Scheduler (daily, one schedule per source, passes its scheduled time)
+EventBridge Scheduler (off by default; daily when on, one schedule per source, passes its
+scheduled time), or a manual invoke
    |
    v
 ingest Lambda                      ingestion/handler.py
@@ -147,8 +149,11 @@ once correlation is added.
   draft must match `FindingDraft` exactly: no extra fields, so it cannot set `review_status` or IDs;
   1–10 statements per list, each at most 500 characters with no control or invisible characters
   (one leading `-`, `+` or `*` list marker is dropped first); and
-  1–50 cited IDs. Every cited ID must be unique and belong to that group's retrieved evidence. A
-  rejected draft, a refusal, a cut-off reply, a provider error or a budget stop gives the group the
+  1–50 cited IDs. Every cited ID must be unique and belong to that group's retrieved evidence. An
+  accepted draft's confidence is then lowered, never raised, to what the records allow: `low` for
+  one source, `medium` for both, `high` only when at least three records from both sources all
+  name a known threat type that maps to the same role. The run summary counts these as
+  `confidence_lowered`. A rejected draft, a refusal, a cut-off reply, a provider error or a budget stop gives the group the
   baseline finding, with the reason in `fallback_reason`.
 - **Baseline.** Category from the feed threat types (`malware_download` and `payload_delivery` to
   `malware_distribution`, `botnet_cc` to `command_and_control`, `payload` to `malware_sample`). The
@@ -339,6 +344,17 @@ Choices made while building the review app and the evaluation:
 - **Labels proposed by the AI coding assistant and reviewed by the owner** before any model run was
   scored. The owner changed none.
 - **Prices are a scoring input.** They are passed on the command line, not kept in code.
+
+Choices made after the evaluation:
+
+- **The confidence rule is enforced in code** (`confidence_cap` in `agent/baseline.py`). The eval
+  showed models breaking the prompt's rule. Over-confident drafts are lowered to the rule rather
+  than replaced by the template, because the rest of the draft was sound: the template has no
+  phishing rule, for one. "Several records" in the prompt is read as at least three.
+- **Schedule off by default** (`enable_schedule`). The pipeline is built to run periodically on
+  live feeds. On a fixed synthetic sample a daily run only repeats itself, so the schedules (and
+  their role) are created only on request, and the app stack was taken down after testing to stop
+  its idle cost. The bootstrap stack is kept for the budget alert and a later redeploy.
 
 ## To verify before live ingestion
 

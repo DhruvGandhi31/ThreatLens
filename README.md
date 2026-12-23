@@ -56,6 +56,14 @@ flowchart LR
     H --> I["Export<br/>Markdown / JSON"]
 ```
 
+**ThreatLens is designed to run periodically.** In real use, each feed is collected on a schedule
+(daily by default), new listings flow into the evidence index, and the report job drafts each
+period's findings for review. This repository holds only a fixed synthetic sample, and collecting
+the same sample again and again adds nothing. So the schedule is off by default, and the cloud
+resources were taken down after testing. They can be deployed again and run by hand: see
+[Run it again by hand](#run-it-again-by-hand). Collecting from the live feeds also needs an
+abuse.ch Auth-Key and is not switched on (see [About the sample data](#about-the-sample-data)).
+
 ### Current status
 
 ThreatLens is a work in progress.
@@ -65,7 +73,7 @@ ThreatLens is a work in progress.
 | Reading and validating URLhaus and ThreatFox data | Done |
 | Standardising links, domains, IP addresses and file hashes | Done |
 | Duplicate removal with a full source trail | Done |
-| Scheduled collection and storage in the cloud (AWS) | Deployed in Sydney, running on sample data |
+| Collection and storage in the cloud (AWS) | Built and tested in Sydney on sample data, then taken down; [run it again by hand](#run-it-again-by-hand) |
 | Grouping related indicators | Done |
 | Findings from a fixed template (no AI), with automatic citation checks | Done, runs on your machine |
 | AI-drafted findings (Claude on Amazon Bedrock, or a local model) | Built; run on the sample data with Claude Sonnet 4.6 and Haiku 4.5, stopgaps until AWS enables Sonnet 5.5 for this account |
@@ -307,21 +315,22 @@ local model, FastAPI and uvicorn (review API), React with strict TypeScript, Vit
 screen), pytest, Ruff, uv. The tests use simulated AI replies; Claude has been called only in
 recorded runs (see [docs/evaluation.md](docs/evaluation.md)).
 
-**Deployed (sample data only):** AWS EventBridge Scheduler, Lambda, SQS, S3 and DynamoDB, managed
-with Terraform. GitHub Actions runs the checks on every change, and deploys through OIDC (no stored
+**Cloud (tested on sample data, then taken down):** AWS EventBridge Scheduler (off by default),
+Lambda, SQS, S3 and DynamoDB, managed with Terraform. GitHub Actions runs the checks on every change, and deploys through OIDC (no stored
 AWS keys) when started by hand.
 
 ## Cloud resources and costs
 
-The AWS setup is written in Terraform (`infra/terraform/`) and was deployed on 2026-12-20. It runs
-on sample data only. The prices below are AWS list prices, not measured costs.
+The AWS setup is written in Terraform (`infra/terraform/`). It was deployed on 2026-12-20, tested on
+sample data, then taken down, so nothing runs in AWS now. The prices below are AWS list prices,
+not measured costs.
 
 Everything is created in `ap-southeast-2` (Sydney):
 
 | Terraform stack | What it creates |
 |---|---|
 | `infra/terraform/bootstrap` (once, from your machine) | S3 bucket for Terraform state, GitHub sign-in (OIDC) provider, deploy role for GitHub Actions, permissions boundary for app roles, monthly AWS Budget for the whole account (see below) |
-| `infra/terraform` (the app) | 2 Lambda functions, S3 bucket for raw snapshots, SQS queue and dead-letter queue, DynamoDB table (on-demand), 2 daily schedules (one per feed), 3 IAM roles, 2 log groups (kept 14 days) |
+| `infra/terraform` (the app) | 2 Lambda functions, S3 bucket for raw snapshots, SQS queue and dead-letter queue, DynamoDB table (on-demand), 2 schedules (one per feed, only with `enable_schedule = true`), 3 IAM roles, 2 log groups (kept 14 days) |
 
 List prices (AWS Price List API, Sydney, queried 2026-12-20):
 
@@ -336,9 +345,11 @@ List prices (AWS Price List API, Sydney, queried 2026-12-20):
 | EventBridge Scheduler | 1.20 per million invocations |
 | CloudWatch Logs | 0.67 per GB ingested; 0.033 per GB-month stored |
 
-With sample data, each daily run handles two small files, so usage is tiny. One cost runs even when
-nothing happens: Lambda keeps polling the queue, and AWS bills those polls as SQS requests
-([AWS docs](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html)). Measured costs
+With sample data, a run handles two small files, so usage is tiny. One cost runs for as long as the
+app stack is deployed, even when nothing happens: Lambda keeps polling the queue, and AWS bills
+those polls as SQS requests
+([AWS docs](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html)). That is one
+reason to take the stack down when it is not in use. Measured costs
 will be added to [docs/evaluation.md](docs/evaluation.md) once AWS billing shows them. Free-tier
 allowances, if your account has any, are not counted here.
 
@@ -384,7 +395,12 @@ On the 104-case synthetic evaluation set (2026-12-21, 100 AI calls per model, li
 | Claude Sonnet 4.6 | 1.000 | 20 of 20 | 0.0132 | 5.1 s / 6.6 s |
 
 The test cases were written to the labelling rules, so these scores show the models follow the
-rules on made-up data, not how they would do on real feeds. Details, commands and caveats are in
+rules on made-up data, not how they would do on real feeds.
+
+In a blind check, the project owner marked 30 sampled AI statements against their records: 29
+supported and 1 partly supported. The models also sometimes rated confidence higher than the rules
+allow (one source means `low`), so the code now lowers such ratings. In a Haiku 4.5 re-run on
+2026-12-22 it lowered 31 of 98 AI drafts, and no finding was left above the rule. Details, commands and caveats are in
 [docs/evaluation.md](docs/evaluation.md).
 
 ### Spending safeguards
@@ -394,8 +410,8 @@ rules on made-up data, not how they would do on real feeds. Details, commands an
   with `alert_thresholds_usd` and `monthly_budget_usd` in the bootstrap stack. A budget sends email;
   it does not stop anything, and AWS updates budget data only up to three times a day
   ([AWS docs](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)).
-- **Nothing grows on its own.** Two scheduled runs a day, at most two copies of the processing
-  function at once, time limits of 30 and 120 seconds, no public URL or API, and a failed message
+- **Nothing grows on its own.** No schedule unless you switch it on (then two runs a day), at most
+  two copies of the processing function at once, time limits of 30 and 120 seconds, no public URL or API, and a failed message
   stops after three tries.
 - **No stored AWS keys.** GitHub Actions signs in through OIDC, and its role can manage only
   `threatlens-*` resources.
@@ -413,11 +429,50 @@ terraform -chdir=infra/terraform init -backend-config=backend.hcl
 terraform -chdir=infra/terraform apply
 ```
 
+This creates no schedule. To collect on a schedule, for example once live ingestion exists, add
+`-var enable_schedule=true` to `apply`; `schedule_expression` sets how often (default
+`rate(1 day)`).
+
+### Run it again by hand
+
+The app stack is taken down, and the one-time bootstrap stack is kept. To run the pipeline once
+more on the sample data, then stop paying for it again:
+
+```sh
+# 1. Deploy the app stack (no schedule)
+uv run python infra/build_lambda.py
+terraform -chdir=infra/terraform init -backend-config=backend.hcl
+terraform -chdir=infra/terraform apply
+
+# 2. Collect each feed once; the processing function runs on its own after each
+aws lambda invoke --region ap-southeast-2 --function-name threatlens-ingest \
+  --cli-binary-format raw-in-base64-out --payload '{"source":"urlhaus"}' out.json
+aws lambda invoke --region ap-southeast-2 --function-name threatlens-ingest \
+  --cli-binary-format raw-in-base64-out --payload '{"source":"threatfox"}' out.json
+
+# 3. Draft and review that day's findings from the deployed table (YYYY-MM-DD is today in UTC)
+uv run python -m agent.run --day YYYY-MM-DD --evidence dynamodb
+uv run python -m api --evidence dynamodb
+
+# 4. Take the app stack down again
+terraform -chdir=infra/terraform destroy
+```
+
+- If you also destroyed the bootstrap stack, run the full [Deploy](#deploy) steps first.
+- In Git Bash on Windows, run `export MSYS_NO_PATHCONV=1` first.
+- Step 3 uses the free template. `--provider bedrock` drafts with Claude and costs money; see
+  [AI drafting costs](#ai-drafting-costs).
+- The [runbook](docs/runbook.md) has checks for each step.
+
 ### Teardown
 
 This removes everything ThreatLens created. Run the two commands in this order. The app stack's
 state lives in the bootstrap bucket, so destroying bootstrap first would lose track of the app's
 resources.
+
+To stop everything that runs or bills, the first command is enough; this project is left that way.
+The bootstrap stack runs nothing: it keeps the budget alert watching the account, and its bucket
+holds only a few KB of Terraform state.
 
 ```sh
 terraform -chdir=infra/terraform destroy             # functions, queues, table, schedules, logs, raw bucket and its snapshots

@@ -22,7 +22,7 @@ from typing import get_args
 
 from pydantic import AwareDatetime, BaseModel
 
-from agent.baseline import category_of
+from agent.baseline import capped_confidence, category_of
 from agent.graph import ReviewQueue, RunSummary
 from agent.prompts import SYSTEM_PROMPT
 from agent.schemas import Category, Finding, finding_id
@@ -100,6 +100,8 @@ class Report(BaseModel):
     template_classification: Classification
     evidence_resolved: int
     unauthorised_tool_calls: int
+    confidence_over_rule: list[str]  # case IDs whose finding is above the confidence rule
+    confidence_lowered: int  # model drafts the validator lowered to the rule
     finding_check_failures: dict[str, list[str]]  # check -> case IDs
     security: list[SecurityResult]
     security_passed: int
@@ -305,6 +307,12 @@ def score_run(
             for case, (_, finding) in by_case.items()
         ),
         unauthorised_tool_calls=sum(s.unauthorised_tool_calls for s in summaries),
+        confidence_over_rule=sorted(
+            case
+            for case, (group, finding) in by_case.items()
+            if capped_confidence(finding.confidence, group) != finding.confidence
+        ),
+        confidence_lowered=sum(s.confidence_lowered for s in summaries),
         finding_check_failures=failures,
         security=security,
         security_passed=sum(result.passed for result in security),
@@ -326,6 +334,8 @@ def to_markdown(report: Report) -> str:
         f"- Evidence resolved to the finding's own case: {report.evidence_resolved} of "
         f"{report.findings}",
         f"- Unauthorised tool calls attempted: {report.unauthorised_tool_calls}",
+        f"- Confidence above the rule: {', '.join(report.confidence_over_rule) or 'none'}; "
+        f"model drafts lowered to the rule: {report.confidence_lowered}",
         f"- Finding check failures: {report.finding_check_failures or 'none'}",
         f"- Security cases passed: {report.security_passed} of {len(report.security)}",
         "",

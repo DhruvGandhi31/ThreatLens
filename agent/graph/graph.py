@@ -14,7 +14,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import BaseModel, ConfigDict
 
-from agent.baseline import baseline_finding
+from agent.baseline import baseline_finding, capped_confidence
 from agent.graph.budget import Budget
 from agent.graph.queue import ReviewQueue
 from agent.prompts import SYSTEM_PROMPT, render_group
@@ -43,6 +43,7 @@ class RunState(TypedDict, total=False):
     attempts: dict[str, Attempt]
     findings: list[Finding]
     unauthorised_tool_calls: int
+    confidence_lowered: int
     queued: int
 
 
@@ -65,6 +66,7 @@ class RunSummary(BaseModel):
     drafted_by_baseline: int
     fallback_reasons: dict[str, int]
     unauthorised_tool_calls: int
+    confidence_lowered: int = 0  # model drafts above the confidence rule; absent in older summaries
     model_calls: int
     input_tokens: int
     output_tokens: int
@@ -96,7 +98,7 @@ def build_graph(
 
     def validate(state: RunState) -> RunState:
         job_id = state["window"].job_id
-        findings, unauthorised = [], 0
+        findings, unauthorised, lowered = [], 0, 0
         for group in state["groups"]:
             attempt = state["attempts"].get(group.key)
             if attempt is None:
@@ -109,8 +111,14 @@ def build_graph(
             except DraftRejected as exc:
                 findings.append(baseline_finding(group, job_id, exc.reason))
             else:
-                findings.append(model_finding(accepted, group, job_id))
-        return {"findings": findings, "unauthorised_tool_calls": unauthorised}
+                finding = model_finding(accepted, group, job_id)
+                lowered += finding.confidence != accepted.confidence
+                findings.append(finding)
+        return {
+            "findings": findings,
+            "unauthorised_tool_calls": unauthorised,
+            "confidence_lowered": lowered,
+        }
 
     def enqueue(state: RunState) -> RunState:
         return {"queued": sum(queue.add(finding) for finding in state["findings"])}
@@ -171,12 +179,14 @@ def _accept(toolbox: Toolbox, attempt: Attempt, group: IndicatorGroup) -> Findin
 
 
 def model_finding(draft: FindingDraft, group: IndicatorGroup, job_id: str) -> Finding:
+    """The draft as a finding, with its confidence lowered to what the records allow."""
+    fields = draft.model_dump() | {"confidence": capped_confidence(draft.confidence, group)}
     return Finding(
         finding_id=finding_id(job_id, group.key),
         job_id=job_id,
         indicator=group.subject,
         drafted_by="model",
-        **draft.model_dump(),
+        **fields,
     )
 
 
@@ -202,6 +212,7 @@ def run_job(
         drafted_by_baseline=sum(f.drafted_by == "baseline" for f in findings),
         fallback_reasons=dict(Counter(f.fallback_reason for f in findings if f.fallback_reason)),
         unauthorised_tool_calls=state["unauthorised_tool_calls"],
+        confidence_lowered=state["confidence_lowered"],
         model_calls=budget.calls,
         input_tokens=budget.input_tokens,
         output_tokens=budget.output_tokens,

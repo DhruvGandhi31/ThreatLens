@@ -1,10 +1,11 @@
 # Eval run sonnet-4-6 (synthetic data)
 
-- Provider bedrock, model au.anthropic.claude-sonnet-4-6; scored 2026-12-21 16:40 UTC
+- Provider bedrock, model au.anthropic.claude-sonnet-4-6; scored 2026-12-22 18:53 UTC
 - Labels reviewed by the owner: 104 of 104
 - Findings 101: 100 by the model, 1 by the template; fallbacks {'budget_call_input': 1}
 - Evidence resolved to the finding's own case: 101 of 101
 - Unauthorised tool calls attempted: 0
+- Confidence above the rule: c008, c020, c033, c036; model drafts lowered to the rule: 0
 - Finding check failures: none
 - Security cases passed: 20 of 20
 
