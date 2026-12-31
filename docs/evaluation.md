@@ -360,6 +360,13 @@ as designed).
   its policy) and 2 in-place updates: the functions' code hash differs because
   `pipeline/correlate/`, part of the package, was added after the deploy. `terraform plan
   -destroy` listed the whole app stack: 20 resources.
+- **App stack taken down (2026-12-23).** The owner ran `terraform -chdir=infra/terraform destroy`;
+  CloudTrail (`aws cloudtrail lookup-events`) shows the schedules, table and queues deleted
+  between 22:44 and 22:45 UTC. Checked on 2026-12-24 with the README's two commands, plus list
+  calls for Lambda functions, event source mappings, DynamoDB tables, SQS queues, schedules,
+  S3 buckets and log groups: nothing from the app stack remains. The tag index still listed the
+  deleted event source mapping, which Lambda reports as not found. Left in place on purpose: the
+  bootstrap stack (state bucket, GitHub OIDC provider, deploy role, permissions boundary, budget).
 
 ## Not yet run
 
